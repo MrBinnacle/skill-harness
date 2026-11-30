@@ -40,8 +40,8 @@
 # eleven pre-commit transitives this snapshot has never carried.
 Pygments==2.20.0
 annotated-types==0.8.0
-anthropic==1.15.0
-anyio==4.15.1
+anthropic==2.14.0
+anyio==4.16.0
 ast_serialize==0.13.0
 attrs==26.1.0
 certifi==2026.10.19
@@ -55,7 +55,7 @@ execnet==2.1.2
 greenlet==3.5.6
 h11==0.16.0
 httpcore==1.0.9
-httpx==0.28.1
+httpx==0.29.0
 hypothesis==6.168.3
 idna==3.20
 iniconfig==2.3.0
