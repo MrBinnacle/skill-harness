@@ -19,6 +19,7 @@ from skill_harness.subject.process_read import (
     ProcessReadError,
     evaluate_epoch,
     load_assertion_set,
+    load_samples,
     paired_contrast,
     read_arm,
 )
@@ -167,6 +168,7 @@ def test_an_unscored_epoch_keeps_its_process_read(tmp_path: Path) -> None:
     arm = read_arm("null", [unscored], assertion_set)
 
     assert arm.with_outcome("runs_git_pull") == {(Held.HELD, None): 1}
+    assert arm.scorers == ()
 
 
 def test_a_contrast_pairs_epochs_in_order_and_drops_undecided_pairs(tmp_path: Path) -> None:
@@ -250,6 +252,7 @@ def test_the_command_prints_each_arm_and_the_declared_contrast(
     assert "conditions no verdict" in output
     assert "null  epochs=2 held=1 not_held=1 undecided=0" in output
     assert "stream 10" in output
+    assert "outcome is the first scorer: oracle" in output
     assert "full - null: delta=-0.500" in output
     assert "pairs=2" in output
 
@@ -286,3 +289,25 @@ def test_the_command_refuses_a_contrast_that_names_an_unknown_arm(
 
     assert result.exit_code == 1
     assert "null" in result.output
+
+
+def test_an_arm_path_may_be_a_glob_read_in_sorted_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    logs = {
+        "full.eval": SimpleNamespace(samples=[_epoch(FETCH)]),
+        "null.eval": SimpleNamespace(samples=[_epoch(PULL)]),
+    }
+    for look, name in (("look-002", "full.eval"), ("look-001", "null.eval")):
+        (tmp_path / look).mkdir()
+        (tmp_path / look / name).write_bytes(b"")
+    _patch_read_eval_log(monkeypatch, logs)
+
+    samples = list(load_samples([tmp_path / "look-*" / "*.eval"]))
+
+    assert [s.messages[0].tool_calls[0] for s in samples] == [PULL, FETCH]
+
+
+def test_an_arm_path_that_matches_no_log_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(ProcessReadError, match=r"no .eval log"):
+        list(load_samples([tmp_path / "look-*" / "*.eval"]))

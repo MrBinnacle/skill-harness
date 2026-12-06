@@ -63,6 +63,9 @@ def _lines(
     yield f"process read: {path.name} {assertion_set.digest}"
     yield "A process read conditions no verdict and is never pooled with the outcome delta."
     yield "Arms are as assigned; no epoch is selected by whether the skill was invoked."
+    for arm in arms.values():
+        scorers = ", ".join(arm.scorers) or "none readable"
+        yield f"{arm.arm}: outcome is the first scorer: {scorers}"
     for assertion in assertion_set.assertions:
         yield ""
         yield f"{assertion.name} [{assertion.kind.value}] {assertion.pattern.pattern}"

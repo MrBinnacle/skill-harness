@@ -3662,7 +3662,7 @@ def _split_option(value: str, separator: str, option: str) -> tuple[str, str]:
     multiple=True,
     required=True,
     metavar="NAME=PATH",
-    help="An assigned arm and one .eval log, or a directory of them. Repeat per arm or per log.",
+    help="An assigned arm and its .eval log: a file, a directory or a glob. Repeat per arm.",
 )
 @click.option(
     "--contrast",

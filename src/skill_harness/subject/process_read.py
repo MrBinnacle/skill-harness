@@ -26,7 +26,9 @@ from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from glob import glob
 from pathlib import Path
+from typing import Any
 
 from skill_harness.oc.crosschecks import newcombe_interval
 from skill_harness.subject.ingest import EvalLogIngestError, _score_to_float
@@ -103,11 +105,13 @@ class AssertionSet:
 class EpochRead:
     """One epoch: each assertion's state, and whether the outcome oracle passed.
 
-    ``passed`` is ``None`` when the epoch carries no readable score.
+    ``passed`` reads the epoch's first scorer, named in ``scorer``. Both are
+    ``None`` when the epoch carries no readable score.
     """
 
     held: Mapping[str, Held]
     passed: bool | None
+    scorer: str | None
 
 
 _STREAM = {Held.HELD: "1", Held.NOT_HELD: "0", Held.UNDECIDED: "?"}
@@ -119,6 +123,11 @@ class ArmRead:
 
     arm: str
     epochs: tuple[EpochRead, ...]
+
+    @property
+    def scorers(self) -> tuple[str, ...]:
+        """The scorer names behind ``passed``, sorted. More than one means a mixed arm."""
+        return tuple(sorted({epoch.scorer for epoch in self.epochs if epoch.scorer}))
 
     def counts(self, name: str) -> dict[Held, int]:
         tally = Counter(epoch.held[name] for epoch in self.epochs)
@@ -266,14 +275,15 @@ def load_assertion_set(path: Path) -> AssertionSet:
     return AssertionSet(assertions, "sha256:" + hashlib.sha256(data).hexdigest())
 
 
-def _passed(sample: object) -> bool | None:
+def _outcome(sample: object) -> tuple[bool | None, str | None]:
     scores = getattr(sample, "scores", None)
     if not scores:
-        return None
+        return None, None
+    scorer, score = next(iter(scores.items()))
     try:
-        return _score_to_float(next(iter(scores.values())).value, Path("process-read")) == 1.0
+        return _score_to_float(score.value, Path("process-read")) == 1.0, str(scorer)
     except EvalLogIngestError:
-        return None
+        return None, None
 
 
 def read_arm(arm: str, samples: Iterable[object], assertion_set: AssertionSet) -> ArmRead:
@@ -286,8 +296,8 @@ def read_arm(arm: str, samples: Iterable[object], assertion_set: AssertionSet) -
     """
     epochs = tuple(
         EpochRead(
-            held=evaluate_epoch(getattr(sample, "messages", None) or (), assertion_set.assertions),
-            passed=_passed(sample),
+            evaluate_epoch(getattr(sample, "messages", None) or (), assertion_set.assertions),
+            *_outcome(sample),
         )
         for sample in samples
     )
@@ -332,10 +342,11 @@ def paired_contrast(treated: ArmRead, baseline: ArmRead, name: str) -> Contrast:
     )
 
 
-def load_samples(paths: Sequence[Path]) -> Iterator[object]:
+def load_samples(paths: Sequence[Path]) -> Iterator[Any]:
     """Yield every sample of every Inspect ``.eval`` log under ``paths``, in sorted order.
 
-    A directory contributes every ``.eval`` file beneath it.
+    A directory contributes every ``.eval`` file beneath it, and a path may be
+    a glob pattern.
 
     :raises ProcessReadError: If the ``[inspect]`` extra is not installed or a
         path holds no log.
@@ -349,7 +360,7 @@ def load_samples(paths: Sequence[Path]) -> Iterator[object]:
         ) from exc
 
     for path in paths:
-        logs = sorted(path.rglob("*.eval")) if path.is_dir() else [path]
+        logs = sorted(path.rglob("*.eval") if path.is_dir() else map(Path, glob(str(path))))
         if not logs:
             raise ProcessReadError(f"{path}: holds no .eval log")
         for log_path in logs:
