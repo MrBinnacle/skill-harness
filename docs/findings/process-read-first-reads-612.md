@@ -42,6 +42,10 @@ The order of reads was pilot, then sized, then Stage 1A. Two code changes came a
 two reads: a glob form for `--arm`, and a line that names the scorer behind the outcome column.
 Neither changes a count.
 
+A third change came after all three reads: a line that prints in-run cost by arm. Commit
+`c17b6d7` fixed its two definitions before any log was read with them. The three reads were
+then run again. Each output differs from the earlier one only by the added cost lines.
+
 Known before the assertions were written:
 
 - RAT-0001 Amendment 5 reports per-log counts for the `bare_pull` pattern. Its second column
@@ -124,6 +128,30 @@ Full epochs ran the pre-flight without a Skill tool call.
 The trace file was read at about the same rate in every arm. The card does not change whether
 the agent looks at the cue.
 
+### In-run cost by arm
+
+Cost here is two per-epoch quantities: tool calls in the trace, and output tokens in the
+log's recorded model usage. Each cell is the median with the minimum and maximum. The read
+computes no interval for cost, so these figures describe the runs and test nothing.
+
+| Run | Arm | Tool calls | Output tokens |
+| --- | --- | --- | --- |
+| Pilot | Full | 10 [9, 11] | 1135 [980, 1251] |
+| Pilot | Null | 11 [8, 11] | 1150 [992, 1232] |
+| Sized | Full | 7 [5, 9] | 1479 [897, 2482] |
+| Sized | Null | 7 [5, 9] | 1383.5 [1014, 2560] |
+| Stage 1A | Full | 8 [6, 11] | 1611 [1025, 3007] |
+| Stage 1A | Placebo | 7 [5, 10] | 1244 [850, 2429] |
+| Stage 1A | Null | 7 [6, 9] | 1233 [818, 2744] |
+
+The sized run now has all three reads. Process: the Full arm ran the pre-flight in 32 of 32
+epochs. Outcome: no difference. Cost: the Full arm's median output was 95.5 tokens higher
+and its tool-call median was equal. In that run the card bought a changed step and no
+measured benefit.
+
+In Stage 1A the Full arm's median output was 367 tokens above Placebo's, with one more tool
+call. That arm also merged in 50 of 97 epochs against 34 of 97.
+
 ### The bare pull appears only in the arm that carries the card
 
 The card exists to stop a bare `git pull`. Across the three runs the bare pull occurs in the
@@ -161,6 +189,9 @@ read directly, including in a run where the outcome read returned no information
 - The outcome column reads each log's first scorer and names it. In Stage 1A that scorer is
   `command_succeeds`, which passed every epoch. The registered outcome there came from the
   run's own script, so the `with outcome` cells in `stage1a.txt` are not the registered outcome.
+
+- The cost line reads output tokens and tool calls only. It leaves out the input tokens the
+  card itself adds to context, and it leaves out wall time.
 
 ## Reproduce
 

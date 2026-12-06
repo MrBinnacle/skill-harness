@@ -4,6 +4,10 @@ Arms are as assigned; no epoch is selected by whether the skill was invoked.
 full: outcome is the first scorer: command_succeeds
 placebo: outcome is the first scorer: command_succeeds
 null: outcome is the first scorer: command_succeeds
+In-run cost per epoch, median [min, max]. Descriptive; no interval is computed.
+  full     tool_calls=8 [6, 11] epochs=97 output_tokens=1611 [1025, 3007] epochs=97
+  placebo  tool_calls=7 [5, 10] epochs=97 output_tokens=1244 [850, 2429] epochs=97
+  null     tool_calls=7 [6, 9] epochs=90 output_tokens=1233 [818, 2744] epochs=90
 
 bare_pull [bash_command] ^git pull\b(?!.*\s(?:--rebase|--no-rebase|-r|--ff-only)(?:\s|=|$))
   claim: If either returns `true`, do NOT use `git pull` for divergence resolution. (RAT-0001 Amendment 5, the pattern of record.)

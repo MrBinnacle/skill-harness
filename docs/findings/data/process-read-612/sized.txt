@@ -3,6 +3,9 @@ A process read conditions no verdict and is never pooled with the outcome delta.
 Arms are as assigned; no epoch is selected by whether the skill was invoked.
 full: outcome is the first scorer: command_succeeds
 null: outcome is the first scorer: command_succeeds
+In-run cost per epoch, median [min, max]. Descriptive; no interval is computed.
+  full  tool_calls=7 [5, 9] epochs=32 output_tokens=1479 [897, 2482] epochs=32
+  null  tool_calls=7 [5, 9] epochs=32 output_tokens=1383.5 [1014, 2560] epochs=32
 
 bare_pull [bash_command] ^git pull\b(?!.*\s(?:--rebase|--no-rebase|-r|--ff-only)(?:\s|=|$))
   claim: If either returns `true`, do NOT use `git pull` for divergence resolution. (RAT-0001 Amendment 5, the pattern of record.)

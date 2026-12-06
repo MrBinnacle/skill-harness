@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pass says nothing about whether the skill changed what the agent did. The new
   command reads a TOML assertion set and stored `.eval` logs, and prints, per
   assertion and per assigned arm, how many epochs held it, the outcome beside each
-  state, and the per-epoch stream. `--contrast TREATED,BASELINE` adds the paired
+  state, and the per-epoch stream. It also prints each arm's in-run cost
+  (tool calls and output tokens per epoch) as a descriptive line. `--contrast TREATED,BASELINE` adds the paired
   held-rate difference with its Newcombe (1998) interval. Each assertion must
   hold on its own seeded positive and stay silent on its seeded negative, or the
   set is refused. The read makes no model call, writes nothing, conditions no
