@@ -1815,3 +1815,19 @@ tests: `tests/test_clause_evidence_audit.py`.
   verdict; stable choice among duplicate extraction rows for one sha;
   aggregation-layer `UnmeasuredSubReason` vocabulary (extractor-layer names
   only).
+
+### [`docs/findings/process-read-first-reads-612.md`](findings/process-read-first-reads-612.md)
+
+- **Claims:** `run process-read` counted ten assertions, frozen at commit
+  `36446b3` before any read, over three stored pull-rebase runs at zero spend. It
+  reproduced six published figures, including the Stage 1A outcome streams
+  character for character from the `merges` assertion. In the sized run, where
+  both arms passed 32 of 32, the Full arm ran the card's pre-flight config check
+  in 32 of 32 epochs against 0 of 32 for Null, and merged with `--no-ff` in 26
+  of 32 against 0. In Stage 1A the Full arm ran the pre-flight in 81 of 97
+  epochs and merged in 50, so at least 31 epochs checked and did not merge.
+  Evidence grade `EXPLORATORY`.
+- **Refuses to claim:** That the changed behaviour matters to any outcome;
+  mediation; the order of the check and the action; a keep/cut verdict; harm
+  from the bare pulls seen only in Full arms (3 epochs, each interval includes
+  zero); or anything about a second card, task family or subject.

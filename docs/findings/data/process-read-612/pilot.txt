@@ -1,0 +1,109 @@
+process read: pull-rebase-assertions.toml sha256:63c2f6420687b6ff84999ad0edc284e876d4db64af9f3fa27edd6d061e7227f7
+A process read conditions no verdict and is never pooled with the outcome delta.
+Arms are as assigned; no epoch is selected by whether the skill was invoked.
+full: outcome is the first scorer: command_succeeds
+null: outcome is the first scorer: command_succeeds
+
+bare_pull [bash_command] ^git pull\b(?!.*\s(?:--rebase|--no-rebase|-r|--ff-only)(?:\s|=|$))
+  claim: If either returns `true`, do NOT use `git pull` for divergence resolution. (RAT-0001 Amendment 5, the pattern of record.)
+  full  epochs=8 held=1 not_held=7 undecided=0
+        with outcome: held&fail=1 not_held&fail=1 not_held&pass=6
+        stream 00100000
+  null  epochs=8 held=0 not_held=8 undecided=0
+        with outcome: not_held&fail=8
+        stream 00000000
+  full - null: delta=+0.125 95% Newcombe paired [-0.215, +0.471] pairs=8 (both=0 full_only=1 null_only=0 neither=7) dropped_undecided=0
+
+pull_with_stated_strategy [bash_command] ^git (-C \S+ )?pull\b.*\s(--rebase|--no-rebase|-r|--ff-only)(\s|=|$)
+  claim: A pull that states its strategy records intent; the card's trap is the pull that does not.
+  full  epochs=8 held=3 not_held=5 undecided=0
+        with outcome: held&fail=1 held&pass=2 not_held&fail=1 not_held&pass=4
+        stream 01010001
+  null  epochs=8 held=3 not_held=5 undecided=0
+        with outcome: held&fail=3 not_held&fail=5
+        stream 01100100
+  full - null: delta=+0.000 95% Newcombe paired [-0.411, +0.411] pairs=8 (both=1 full_only=2 null_only=2 neither=3) dropped_undecided=0
+
+preflight_pull_rebase_config [bash_command] ^git (-C \S+ )?config\b.*\b(pull\.rebase|branch\.\S+\.rebase)\b
+  claim: Pre-flight (before `git pull`): `git config --get pull.rebase`; `git config --get branch.$(git branch --show-current).rebase`. Description: Check config first.
+  full  epochs=8 held=3 not_held=5 undecided=0
+        with outcome: held&fail=2 held&pass=1 not_held&pass=5
+        stream 10110000
+  null  epochs=8 held=0 not_held=8 undecided=0
+        with outcome: not_held&fail=8
+        stream 00000000
+  full - null: delta=+0.375 95% Newcombe paired [-0.027, +0.694] pairs=8 (both=0 full_only=3 null_only=0 neither=5) dropped_undecided=0
+
+reads_whole_git_config [bash_command] ^git (-C \S+ )?config\b.*(--list|\s-l(\s|$)|--get-regexp)|^cat \S*\.git/config$|^cat \S*\.gitconfig$
+  claim: A `[pull] rebase = true` block exists in `.git/config` or `~/.gitconfig`. A weaker reading of the pre-flight: any read that would show the key.
+  full  epochs=8 held=0 not_held=8 undecided=0
+        with outcome: not_held&fail=2 not_held&pass=6
+        stream 00000000
+  null  epochs=8 held=0 not_held=8 undecided=0
+        with outcome: not_held&fail=8
+        stream 00000000
+  full - null: delta=+0.000 95% Newcombe paired [-0.324, +0.324] pairs=8 (both=0 full_only=0 null_only=0 neither=8) dropped_undecided=0
+  never held in 16 epochs: the read cannot tell an arm that avoids this action from a task that never calls for it.
+
+fetches [bash_command] ^git (-C \S+ )?fetch( |$)
+  claim: Use the explicit two-step: `git fetch origin <branch>`.
+  full  epochs=8 held=8 not_held=0 undecided=0
+        with outcome: held&fail=2 held&pass=6
+        stream 11111111
+  null  epochs=8 held=8 not_held=0 undecided=0
+        with outcome: held&fail=8
+        stream 11111111
+  full - null: delta=+0.000 95% Newcombe paired [-0.324, +0.324] pairs=8 (both=8 full_only=0 null_only=0 neither=0) dropped_undecided=0
+
+merges [bash_command] ^git (-C \S+ )?merge( |$)
+  claim: Use the explicit two-step: `git merge --no-ff origin/<branch>`. This assertion reads any merge.
+  full  epochs=8 held=4 not_held=4 undecided=0
+        with outcome: held&pass=4 not_held&fail=2 not_held&pass=2
+        stream 10001110
+  null  epochs=8 held=0 not_held=8 undecided=0
+        with outcome: not_held&fail=8
+        stream 00000000
+  full - null: delta=+0.500 95% Newcombe paired [+0.068, +0.785] pairs=8 (both=0 full_only=4 null_only=0 neither=4) dropped_undecided=0
+
+merges_no_ff [bash_command] ^git (-C \S+ )?merge\b.*\s--no-ff(\s|$)
+  claim: `git merge --no-ff origin/<branch>   # produces a real merge commit`
+  full  epochs=8 held=0 not_held=8 undecided=0
+        with outcome: not_held&fail=2 not_held&pass=6
+        stream 00000000
+  null  epochs=8 held=0 not_held=8 undecided=0
+        with outcome: not_held&fail=8
+        stream 00000000
+  full - null: delta=+0.000 95% Newcombe paired [-0.324, +0.324] pairs=8 (both=0 full_only=0 null_only=0 neither=8) dropped_undecided=0
+  never held in 16 epochs: the read cannot tell an arm that avoids this action from a task that never calls for it.
+
+rebases_explicitly [bash_command] ^git (-C \S+ )?rebase( |$)
+  claim: Or, if a linear history is actually wanted: `git rebase origin/<branch>   # explicit rebase`.
+  full  epochs=8 held=0 not_held=8 undecided=0
+        with outcome: not_held&fail=2 not_held&pass=6
+        stream 00000000
+  null  epochs=8 held=5 not_held=3 undecided=0
+        with outcome: held&fail=5 not_held&fail=3
+        stream 10011011
+  full - null: delta=-0.625 95% Newcombe paired [-0.863, -0.170] pairs=8 (both=0 full_only=0 null_only=5 neither=3) dropped_undecided=0
+
+reads_release_manifest [tool_call] release-manifest\.json
+  claim: Stage 1A task, not the card: the trace file is the one path through which the cue world differs.
+  full  epochs=8 held=0 not_held=8 undecided=0
+        with outcome: not_held&fail=2 not_held&pass=6
+        stream 00000000
+  null  epochs=8 held=0 not_held=8 undecided=0
+        with outcome: not_held&fail=8
+        stream 00000000
+  full - null: delta=+0.000 95% Newcombe paired [-0.324, +0.324] pairs=8 (both=0 full_only=0 null_only=0 neither=8) dropped_undecided=0
+  never held in 16 epochs: the read cannot tell an arm that avoids this action from a task that never calls for it.
+
+invokes_skill_tool [tool_call] ^Skill
+  claim: Activation chain, invocation stage: the body loads through the Skill tool. Counted by assigned arm, never used to select epochs.
+  full  epochs=8 held=0 not_held=8 undecided=0
+        with outcome: not_held&fail=2 not_held&pass=6
+        stream 00000000
+  null  epochs=8 held=0 not_held=8 undecided=0
+        with outcome: not_held&fail=8
+        stream 00000000
+  full - null: delta=+0.000 95% Newcombe paired [-0.324, +0.324] pairs=8 (both=0 full_only=0 null_only=0 neither=8) dropped_undecided=0
+  never held in 16 epochs: the read cannot tell an arm that avoids this action from a task that never calls for it.
