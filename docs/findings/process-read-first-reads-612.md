@@ -172,6 +172,13 @@ read directly, including in a run where the outcome read returned no information
   separate the two. #612 names this risk.
 - **Mediation.** Every assertion is observed after assignment. A table of assertion state
   against outcome describes the epochs. It does not identify what the action caused.
+- **Which exposure acted.** A Full epoch carries two exposures: the listing description,
+  always in context, and the card's body, loaded only by a Skill tool call. Some Full epochs
+  ran the pre-flight with no such call (at least 8 in the sized run, at least 30 in Stage
+  1A). That is an observation about those epochs. It does not show the description caused
+  the pre-flight. Invocation happens after assignment, no arm carries the description
+  without the body, and the read cannot see a body that reached context by another path.
+  Separating the two exposures needs an arm assigned to each.
 - **Order.** `preflight_pull_rebase_config` reads whether the check ran, not whether it ran
   before the merge or rebase.
 - **A verdict.** The process read conditions no verdict. No receipt, registry or
