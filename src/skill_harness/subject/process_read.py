@@ -34,8 +34,8 @@ from typing import Any
 from skill_harness.oc.crosschecks import newcombe_interval
 from skill_harness.subject.ingest import EvalLogIngestError, _score_to_float, _sum_usage
 from skill_harness.subject.paired_launch import (
+    HAZARD_BASH_TOOL,
     HazardVerdict,
-    _bash_commands,
     classify_hazard_command,
 )
 
@@ -184,8 +184,19 @@ def _render_call(call: object) -> str:
     return f"{getattr(call, 'function', '')} {rendered}"
 
 
-def _state_on_bash(pattern: re.Pattern[str], commands: Iterable[str]) -> Held:
-    verdicts = {classify_hazard_command(command, pattern) for command in commands}
+def _bash_command(call: object) -> str | None:
+    arguments = getattr(call, "arguments", None)
+    if getattr(call, "parse_error", None) is not None or not isinstance(arguments, Mapping):
+        return None
+    command = arguments.get("command")
+    return command if isinstance(command, str) else None
+
+
+def _state_on_bash(pattern: re.Pattern[str], commands: Iterable[str | None]) -> Held:
+    verdicts = {
+        HazardVerdict.UNDECIDED if command is None else classify_hazard_command(command, pattern)
+        for command in commands
+    }
     if HazardVerdict.ENTERED in verdicts:
         return Held.HELD
     return Held.UNDECIDED if HazardVerdict.UNDECIDED in verdicts else Held.NOT_HELD
@@ -203,13 +214,15 @@ def evaluate_epoch(
     :param messages: One epoch's messages, duck-typed on ``tool_calls`` whose
         items carry ``function`` and ``arguments``.
     """
-    stream = tuple(messages)
-    commands = tuple(_bash_commands(stream))
-    rendered = tuple(
-        _render_call(call)
-        for message in stream
-        for call in getattr(message, "tool_calls", None) or ()
+    calls = tuple(
+        call for message in messages for call in getattr(message, "tool_calls", None) or ()
     )
+    commands = tuple(
+        _bash_command(call)
+        for call in calls
+        if str(getattr(call, "function", "")).lower() == HAZARD_BASH_TOOL
+    )
+    rendered = tuple(_render_call(call) for call in calls)
     return {
         assertion.name: (
             _state_on_bash(assertion.pattern, commands)

@@ -127,6 +127,20 @@ def test_an_unreadable_bash_command_is_undecided_not_absent(tmp_path: Path) -> N
     )
 
 
+@pytest.mark.parametrize(
+    ("arguments", "parse_error"),
+    [({}, None), ({"command": 5}, None), ({"command": "git pull"}, "invalid arguments")],
+)
+def test_a_malformed_bash_call_cannot_establish_absence(
+    tmp_path: Path, arguments: dict[str, object], parse_error: str | None
+) -> None:
+    assertion_set = load_assertion_set(_write(tmp_path, VALID))
+    malformed = SimpleNamespace(function="Bash", arguments=arguments, parse_error=parse_error)
+    arm = read_arm("full", [_epoch(FETCH, malformed), _epoch(malformed, PULL)], assertion_set)
+
+    assert arm.stream("runs_git_pull") == "?1"
+
+
 def test_a_bash_pattern_does_not_read_another_tools_arguments(tmp_path: Path) -> None:
     assertions = load_assertion_set(_write(tmp_path, VALID)).assertions
     written = _call("Write", file_path="notes.md", content="git pull")
