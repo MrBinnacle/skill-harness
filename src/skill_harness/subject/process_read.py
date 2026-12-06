@@ -343,7 +343,7 @@ def paired_contrast(treated: ArmRead, baseline: ArmRead, name: str) -> Contrast:
     pairs = [
         (t.held[name], b.held[name]) for t, b in zip(treated.epochs, baseline.epochs, strict=True)
     ]
-    table = Counter(pair for pair in pairs if Held.UNDECIDED not in pair)
+    table = Counter(pairs)
     cells = (
         table[(Held.HELD, Held.HELD)],
         table[(Held.HELD, Held.NOT_HELD)],

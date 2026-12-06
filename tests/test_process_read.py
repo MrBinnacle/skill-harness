@@ -13,6 +13,7 @@ import pytest
 from click.testing import CliRunner
 
 from skill_harness.cli.main import cli
+from skill_harness.cli.process_read import process_read_report
 from skill_harness.oc.crosschecks import newcombe_interval
 from skill_harness.subject.process_read import (
     Held,
@@ -251,6 +252,7 @@ def test_the_command_prints_each_arm_and_the_declared_contrast(
     assert "sha256:" in output
     assert "conditions no verdict" in output
     assert "null  epochs=2 held=1 not_held=1 undecided=0" in output
+    assert "with outcome: held&pass=1 not_held&pass=1" in output
     assert "stream 10" in output
     assert "outcome is the first scorer: oracle" in output
     assert "tool_calls=1 [1, 1] epochs=2 output_tokens=not recorded" in output
@@ -316,10 +318,123 @@ def test_an_arm_path_that_matches_no_log_is_refused(tmp_path: Path) -> None:
 
 def test_arm_reports_in_run_cost_apart_from_outcome_and_process(tmp_path: Path) -> None:
     assertion_set = load_assertion_set(_write(tmp_path, VALID))
-    heavy = _epoch(FETCH, FETCH, FETCH)
+    heavy = _epoch(FETCH, FETCH, FETCH, FETCH)
     heavy.model_usage = {"m": SimpleNamespace(output_tokens=900)}
     light = _epoch(FETCH, epoch=2)
     light.model_usage = {"m": SimpleNamespace(output_tokens=100)}
-    arm = read_arm("full", [heavy, light, _epoch(FETCH, FETCH, epoch=3)], assertion_set)
-    assert arm.cost("tool_calls") == (2, 1, 3, 3)
-    assert arm.cost("output_tokens") == (500, 100, 900, 2)
+    lighter = _epoch(FETCH, epoch=3)
+    lighter.model_usage = {"m": SimpleNamespace(output_tokens=200)}
+    arm = read_arm("full", [heavy, light, lighter, _epoch(FETCH, epoch=4)], assertion_set)
+
+    # The mean of each field differs from its median, so a mean cannot pass here.
+    assert arm.cost("tool_calls") == (1, 1, 4, 4)
+    assert arm.cost("output_tokens") == (200, 100, 900, 3)
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ('assertion = ["bare"]', "must be a table"),
+        (VALID.replace('name = "reads_manifest"', 'name = ""'), "name must be"),
+        (VALID.replace(r"pattern = 'release-manifest\.json'", "pattern = 5"), "expression string"),
+        (VALID.replace('"echo git pull"]', "'echo \"unterminated']"), "could not read"),
+        (VALID.replace('["git pull", "cd repo && git pull origin main"]', "[5]"), "fires_on must"),
+        ("assertion = [", "not a TOML file"),
+        ("assertion = []", "no assertion is declared"),
+    ],
+)
+def test_a_malformed_set_is_refused_by_name(tmp_path: Path, text: str, reason: str) -> None:
+    with pytest.raises(ProcessReadError, match=reason):
+        load_assertion_set(_write(tmp_path, text))
+
+
+def test_a_set_that_is_not_utf8_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "assertions.toml"
+    path.write_bytes(b"\xff\xfe")
+
+    with pytest.raises(ProcessReadError, match="not a TOML file"):
+        load_assertion_set(path)
+
+
+def test_an_epoch_with_an_unmappable_score_keeps_its_process_read(tmp_path: Path) -> None:
+    assertion_set = load_assertion_set(_write(tmp_path, VALID))
+
+    arm = read_arm("null", [_epoch(PULL, score="not-a-grade")], assertion_set)
+
+    assert arm.with_outcome("runs_git_pull") == {(Held.HELD, None): 1}
+
+
+def test_a_contrast_with_no_decided_pair_reports_no_interval(tmp_path: Path) -> None:
+    assertion_set = load_assertion_set(_write(tmp_path, VALID))
+    full = read_arm("full", [_epoch(UNREADABLE)], assertion_set)
+    null = read_arm("null", [_epoch(PULL)], assertion_set)
+
+    contrast = paired_contrast(full, null, "runs_git_pull")
+
+    assert (contrast.delta, contrast.interval, contrast.dropped_undecided) == (None, None, 1)
+
+
+def test_an_arm_path_may_be_a_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "run" / "look-001").mkdir(parents=True)
+    (tmp_path / "run" / "look-001" / "full.eval").write_bytes(b"")
+    _patch_read_eval_log(monkeypatch, {"full.eval": SimpleNamespace(samples=[_epoch(FETCH)])})
+
+    samples = list(load_samples([tmp_path / "run"]))
+
+    assert [s.messages[0].tool_calls[0] for s in samples] == [FETCH]
+
+
+def test_a_report_with_no_arm_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(ProcessReadError, match="at least one --arm"):
+        process_read_report(_write(tmp_path, VALID), {}, [])
+
+
+def _report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, full: object, null: object) -> str:
+    logs = {
+        "full.eval": SimpleNamespace(samples=[full]),
+        "null.eval": SimpleNamespace(samples=[null]),
+    }
+    for name in logs:
+        (tmp_path / name).write_bytes(b"")
+    _patch_read_eval_log(monkeypatch, logs)
+    arms = {name: [tmp_path / f"{name}.eval"] for name in ("full", "null")}
+    return process_read_report(_write(tmp_path, VALID), arms, [("full", "null")])
+
+
+def test_the_report_names_an_undecided_contrast_and_an_unscored_arm(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    unscored = SimpleNamespace(id="task", epoch=1, messages=_epoch(PULL).messages, scores=None)
+
+    output = _report(tmp_path, monkeypatch, _epoch(UNREADABLE), unscored)
+
+    assert "null: outcome is the first scorer: none readable" in output
+    assert "full - null: no decided pair; pairs=0" in output
+
+
+def test_the_report_prints_a_large_cost_median_in_full(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    long_run = _epoch(FETCH)
+    long_run.model_usage = {"m": SimpleNamespace(output_tokens=1234567)}
+
+    output = _report(tmp_path, monkeypatch, long_run, _epoch(PULL))
+
+    assert "output_tokens=1234567 [1234567, 1234567] epochs=1" in output
+
+
+@pytest.mark.parametrize(
+    ("option", "value", "shape"),
+    [("--arm", "full", "A=B"), ("--arm", "=x.eval", "A=B"), ("--contrast", "full", "A,B")],
+)
+def test_the_command_refuses_a_malformed_option(
+    tmp_path: Path, option: str, value: str, shape: str
+) -> None:
+    args = ["run", "process-read", "--assertions", str(_write(tmp_path, VALID))]
+    if option != "--arm":
+        args += ["--arm", "full=x.eval"]
+
+    result = CliRunner().invoke(cli, [*args, option, value])
+
+    assert result.exit_code == 2
+    assert f"expected {shape}" in result.output
