@@ -3642,6 +3642,57 @@ def run_evaluate_paired(
         raise SystemExit(exc.exit_code) from exc
 
 
+def _split_option(value: str, separator: str, option: str) -> tuple[str, str]:
+    left, found, right = value.partition(separator)
+    if not found or not left or not right:
+        raise click.BadParameter(f"expected A{separator}B, got {value!r}", param_hint=option)
+    return left, right
+
+
+@run.command("process-read")
+@click.option(
+    "--assertions",
+    required=True,
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    help="TOML assertion set, frozen before the logs are read.",
+)
+@click.option(
+    "--arm",
+    "arm_specs",
+    multiple=True,
+    required=True,
+    metavar="NAME=PATH",
+    help="An assigned arm and one .eval log, or a directory of them. Repeat per arm or per log.",
+)
+@click.option(
+    "--contrast",
+    "contrast_specs",
+    multiple=True,
+    metavar="TREATED,BASELINE",
+    help="Pair two arms' epochs in log order and print the held-rate difference.",
+)
+def run_process_read(
+    assertions: Path, arm_specs: tuple[str, ...], contrast_specs: tuple[str, ...]
+) -> None:
+    """Count named process assertions over stored epoch traces, by assigned arm.
+
+    Reads .eval logs only: no model call, no network, no write. The read
+    conditions no verdict and is reported apart from the outcome delta (#612).
+    """
+    from skill_harness.cli.process_read import process_read_report
+    from skill_harness.subject.process_read import ProcessReadError
+
+    arm_paths: dict[str, list[Path]] = {}
+    for spec in arm_specs:
+        name, path = _split_option(spec, "=", "--arm")
+        arm_paths.setdefault(name, []).append(Path(path))
+    contrasts = [_split_option(spec, ",", "--contrast") for spec in contrast_specs]
+    try:
+        click.echo(process_read_report(assertions, arm_paths, contrasts))
+    except ProcessReadError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
 @run.command("pi-paired")
 @click.argument("config", type=click.Path(exists=True, dir_okay=False, path_type=Path))
 @click.option(

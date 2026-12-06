@@ -54,6 +54,13 @@ A synthetic positive result run through the full apparatus to prove the instrume
 **Matched-evidence bridge**:
 The pure-function seam from stored matched evidence to a Gate-2 verdict on well-formed evidence, or a typed refusal with an exclusion ledger on malformed evidence. No writes, no defaults; same records in, same result out.
 
+**Process assertion**:
+A named, program-checked predicate over one epoch's trace (its tool calls), written against a quoted card or task claim and frozen before the logs are read. In an epoch it is `held`, `not_held` or `undecided`. It carries seeded commands it must and must not hold on, so a pattern that cannot fire is refused.
+_Avoid_: "adherence score". An assertion reads one action, not whether the skill was followed.
+
+**Process read**:
+The per-arm counts of each **process assertion**, by assigned arm, with the outcome beside each state. It conditions no **verdict**, is never pooled with the outcome delta, and never selects epochs by whether the skill was invoked. A held-rate difference shows that behaviour differed between arms; it does not show that the behaviour caused the outcome.
+
 **Evidence grade**:
 The strength label attached to a published finding — `MEASURED` (pre-registered/audited conditions), `MECHANISM` (argument at mechanism level plus independent expert concurrence), `DIRECTIONAL` (trust the direction, not the magnitude), `EXPLORATORY` (from a construct-invalid instrument; illustrates, never decides). Distinct from **evidence admissibility** (whether an observation may feed aggregation) and from an **Oracle** grading an arm.
 
