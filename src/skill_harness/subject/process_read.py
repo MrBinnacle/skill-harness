@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import statistics
 import tomllib
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
@@ -31,7 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from skill_harness.oc.crosschecks import newcombe_interval
-from skill_harness.subject.ingest import EvalLogIngestError, _score_to_float
+from skill_harness.subject.ingest import EvalLogIngestError, _score_to_float, _sum_usage
 from skill_harness.subject.paired_launch import (
     HazardVerdict,
     _bash_commands,
@@ -106,12 +107,16 @@ class EpochRead:
     """One epoch: each assertion's state, and whether the outcome oracle passed.
 
     ``passed`` reads the epoch's first scorer, named in ``scorer``. Both are
-    ``None`` when the epoch carries no readable score.
+    ``None`` when the epoch carries no readable score. ``tool_calls`` counts
+    every tool call in the trace. ``output_tokens`` sums the log's recorded
+    model usage, and is ``None`` when the log records none.
     """
 
     held: Mapping[str, Held]
     passed: bool | None
     scorer: str | None
+    tool_calls: int
+    output_tokens: int | None
 
 
 _STREAM = {Held.HELD: "1", Held.NOT_HELD: "0", Held.UNDECIDED: "?"}
@@ -128,6 +133,17 @@ class ArmRead:
     def scorers(self) -> tuple[str, ...]:
         """The scorer names behind ``passed``, sorted. More than one means a mixed arm."""
         return tuple(sorted({epoch.scorer for epoch in self.epochs if epoch.scorer}))
+
+    def cost(self, field: str) -> tuple[float, int, int, int] | None:
+        """Median, minimum, maximum and epoch count of one in-run cost field.
+
+        Epochs whose log does not record the field are left out and show in the
+        count. ``None`` when no epoch records it.
+        """
+        values = [v for epoch in self.epochs if (v := getattr(epoch, field)) is not None]
+        if not values:
+            return None
+        return statistics.median(values), min(values), max(values), len(values)
 
     def counts(self, name: str) -> dict[Held, int]:
         tally = Counter(epoch.held[name] for epoch in self.epochs)
@@ -286,6 +302,16 @@ def _outcome(sample: object) -> tuple[bool | None, str | None]:
         return None, None
 
 
+def _read_epoch(sample: object, assertion_set: AssertionSet) -> EpochRead:
+    messages = tuple(getattr(sample, "messages", None) or ())
+    return EpochRead(
+        evaluate_epoch(messages, assertion_set.assertions),
+        *_outcome(sample),
+        tool_calls=sum(len(getattr(m, "tool_calls", None) or ()) for m in messages),
+        output_tokens=_sum_usage(getattr(sample, "model_usage", None) or {}).output_tokens,
+    )
+
+
 def read_arm(arm: str, samples: Iterable[object], assertion_set: AssertionSet) -> ArmRead:
     """Read every assertion from every epoch of one arm.
 
@@ -294,13 +320,7 @@ def read_arm(arm: str, samples: Iterable[object], assertion_set: AssertionSet) -
     :raises ProcessReadError: If the arm holds no epochs. A count over nothing
         is not a zero.
     """
-    epochs = tuple(
-        EpochRead(
-            evaluate_epoch(getattr(sample, "messages", None) or (), assertion_set.assertions),
-            *_outcome(sample),
-        )
-        for sample in samples
-    )
+    epochs = tuple(_read_epoch(sample, assertion_set) for sample in samples)
     if not epochs:
         raise ProcessReadError(f"arm {arm!r} holds no epochs")
     return ArmRead(arm, epochs)

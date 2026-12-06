@@ -37,6 +37,16 @@ def _arm_lines(arm: ArmRead, name: str, width: int) -> Iterator[str]:
     yield f"  {'':<{width}}  stream {arm.stream(name)}"
 
 
+def _cost_cells(arm: ArmRead) -> Iterator[str]:
+    for field in ("tool_calls", "output_tokens"):
+        cost = arm.cost(field)
+        if cost is None:
+            yield f"{field}=not recorded"
+            continue
+        median, low, high, read = cost
+        yield f"{field}={median:g} [{low}, {high}] epochs={read}"
+
+
 def _contrast_line(treated: ArmRead, baseline: ArmRead, name: str) -> str:
     c = paired_contrast(treated, baseline, name)
     head = f"  {c.treated} - {c.baseline}: "
@@ -66,6 +76,9 @@ def _lines(
     for arm in arms.values():
         scorers = ", ".join(arm.scorers) or "none readable"
         yield f"{arm.arm}: outcome is the first scorer: {scorers}"
+    yield "In-run cost per epoch, median [min, max]. Descriptive; no interval is computed."
+    for arm in arms.values():
+        yield f"  {arm.arm:<{width}}  " + " ".join(_cost_cells(arm))
     for assertion in assertion_set.assertions:
         yield ""
         yield f"{assertion.name} [{assertion.kind.value}] {assertion.pattern.pattern}"

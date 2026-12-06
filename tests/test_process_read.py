@@ -253,6 +253,7 @@ def test_the_command_prints_each_arm_and_the_declared_contrast(
     assert "null  epochs=2 held=1 not_held=1 undecided=0" in output
     assert "stream 10" in output
     assert "outcome is the first scorer: oracle" in output
+    assert "tool_calls=1 [1, 1] epochs=2 output_tokens=not recorded" in output
     assert "full - null: delta=-0.500" in output
     assert "pairs=2" in output
 
@@ -311,3 +312,14 @@ def test_an_arm_path_may_be_a_glob_read_in_sorted_order(
 def test_an_arm_path_that_matches_no_log_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ProcessReadError, match=r"no .eval log"):
         list(load_samples([tmp_path / "look-*" / "*.eval"]))
+
+
+def test_arm_reports_in_run_cost_apart_from_outcome_and_process(tmp_path: Path) -> None:
+    assertion_set = load_assertion_set(_write(tmp_path, VALID))
+    heavy = _epoch(FETCH, FETCH, FETCH)
+    heavy.model_usage = {"m": SimpleNamespace(output_tokens=900)}
+    light = _epoch(FETCH, epoch=2)
+    light.model_usage = {"m": SimpleNamespace(output_tokens=100)}
+    arm = read_arm("full", [heavy, light, _epoch(FETCH, FETCH, epoch=3)], assertion_set)
+    assert arm.cost("tool_calls") == (2, 1, 3, 3)
+    assert arm.cost("output_tokens") == (500, 100, 900, 2)
