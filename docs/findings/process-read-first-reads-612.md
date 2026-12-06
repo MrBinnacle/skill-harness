@@ -44,12 +44,21 @@ Neither changes a count.
 
 Known before the assertions were written:
 
-- RAT-0001 Amendment 5 reports per-log counts for the `bare_pull` pattern.
+- RAT-0001 Amendment 5 reports per-log counts for the `bare_pull` pattern. Its second column
+  counts every pull, so the pilot's `pull_with_stated_strategy` counts (3 and 3) follow from it
+  by subtraction.
+- [`what-the-instrument-has-found.md`](../what-the-instrument-has-found.md) reports that all 64
+  sized-run epochs fetched and merged, which fixes that run's `fetches` and `merges` counts.
 - RAT-0001 Amendment 2 reports 24 of 32 Full epochs invoked the skill in the sized run.
 - [`stage1a-readout-691.md`](stage1a-readout-691.md) reports the Stage 1A outcome streams and
   manifest-read counts.
 
-Every other count below was unseen.
+Unseen before the freeze: every count for `preflight_pull_rebase_config`,
+`reads_whole_git_config`, `merges_no_ff` and `rebases_explicitly`, and every Stage 1A count
+except the outcome streams and the manifest reads.
+
+The pull request for this record is squash-merged, so `36446b3` is not an ancestor of `main`.
+It stays reachable through that pull request's commit list.
 
 ## Known answers the read reproduced
 

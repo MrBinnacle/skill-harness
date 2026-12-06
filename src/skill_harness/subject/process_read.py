@@ -351,6 +351,13 @@ def load_samples(paths: Sequence[Path]) -> Iterator[Any]:
     :raises ProcessReadError: If the ``[inspect]`` extra is not installed or a
         path holds no log.
     """
+    logs: list[Path] = []
+    for path in paths:
+        found = sorted(path.rglob("*.eval") if path.is_dir() else map(Path, glob(str(path))))
+        if not found:
+            raise ProcessReadError(f"{path}: holds no .eval log")
+        logs.extend(found)
+
     # shortcut: Inspect logs only; a Pi run needs its own loader once one is process-read.
     try:
         from inspect_ai.log import read_eval_log
@@ -359,9 +366,5 @@ def load_samples(paths: Sequence[Path]) -> Iterator[Any]:
             'reading .eval logs requires the optional extra: pip install "skill-harness[inspect]"'
         ) from exc
 
-    for path in paths:
-        logs = sorted(path.rglob("*.eval") if path.is_dir() else map(Path, glob(str(path))))
-        if not logs:
-            raise ProcessReadError(f"{path}: holds no .eval log")
-        for log_path in logs:
-            yield from read_eval_log(str(log_path)).samples or []
+    for log_path in logs:
+        yield from read_eval_log(str(log_path)).samples or []
