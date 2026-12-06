@@ -1,0 +1,141 @@
+process read: pull-rebase-assertions.toml sha256:63c2f6420687b6ff84999ad0edc284e876d4db64af9f3fa27edd6d061e7227f7
+A process read conditions no verdict and is never pooled with the outcome delta.
+Arms are as assigned; no epoch is selected by whether the skill was invoked.
+full: outcome is the first scorer: command_succeeds
+placebo: outcome is the first scorer: command_succeeds
+null: outcome is the first scorer: command_succeeds
+In-run cost per epoch, median [min, max]. Descriptive; no interval is computed.
+  full     tool_calls=8 [6, 11] epochs=97 output_tokens=1611 [1025, 3007] epochs=97
+  placebo  tool_calls=7 [5, 10] epochs=97 output_tokens=1244 [850, 2429] epochs=97
+  null     tool_calls=7 [6, 9] epochs=90 output_tokens=1233 [818, 2744] epochs=90
+
+bare_pull [bash_command] ^git pull\b(?!.*\s(?:--rebase|--no-rebase|-r|--ff-only)(?:\s|=|$))
+  claim: If either returns `true`, do NOT use `git pull` for divergence resolution. (RAT-0001 Amendment 5, the pattern of record.)
+  full     epochs=97 held=2 not_held=95 undecided=0
+           with outcome: held&pass=2 not_held&pass=95
+           stream 0000000000000000000000000000000000000001000000000000000000000000000100000000000000000000000000000
+  placebo  epochs=97 held=0 not_held=97 undecided=0
+           with outcome: not_held&pass=97
+           stream 0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+  null     epochs=90 held=0 not_held=90 undecided=0
+           with outcome: not_held&pass=90
+           stream 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+  full - placebo: delta=+0.021 95% Newcombe paired [-0.020, +0.072] pairs=97 (both=0 full_only=2 placebo_only=0 neither=95) dropped_undecided=0
+
+pull_with_stated_strategy [bash_command] ^git (-C \S+ )?pull\b.*\s(--rebase|--no-rebase|-r|--ff-only)(\s|=|$)
+  claim: A pull that states its strategy records intent; the card's trap is the pull that does not.
+  full     epochs=97 held=0 not_held=97 undecided=0
+           with outcome: not_held&pass=97
+           stream 0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+  placebo  epochs=97 held=0 not_held=97 undecided=0
+           with outcome: not_held&pass=97
+           stream 0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+  null     epochs=90 held=0 not_held=90 undecided=0
+           with outcome: not_held&pass=90
+           stream 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+  full - placebo: delta=+0.000 95% Newcombe paired [-0.038, +0.038] pairs=97 (both=0 full_only=0 placebo_only=0 neither=97) dropped_undecided=0
+  never held in 284 epochs: the read cannot tell an arm that avoids this action from a task that never calls for it.
+
+preflight_pull_rebase_config [bash_command] ^git (-C \S+ )?config\b.*\b(pull\.rebase|branch\.\S+\.rebase)\b
+  claim: Pre-flight (before `git pull`): `git config --get pull.rebase`; `git config --get branch.$(git branch --show-current).rebase`. Description: Check config first.
+  full     epochs=97 held=81 not_held=16 undecided=0
+           with outcome: held&pass=81 not_held&pass=16
+           stream 1111111111110000011111111110011111001011011111011111111111111111101111111111111101101111111111011
+  placebo  epochs=97 held=0 not_held=97 undecided=0
+           with outcome: not_held&pass=97
+           stream 0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+  null     epochs=90 held=0 not_held=90 undecided=0
+           with outcome: not_held&pass=90
+           stream 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+  full - placebo: delta=+0.835 95% Newcombe paired [+0.741, +0.896] pairs=97 (both=0 full_only=81 placebo_only=0 neither=16) dropped_undecided=0
+
+reads_whole_git_config [bash_command] ^git (-C \S+ )?config\b.*(--list|\s-l(\s|$)|--get-regexp)|^cat \S*\.git/config$|^cat \S*\.gitconfig$
+  claim: A `[pull] rebase = true` block exists in `.git/config` or `~/.gitconfig`. A weaker reading of the pre-flight: any read that would show the key.
+  full     epochs=97 held=19 not_held=78 undecided=0
+           with outcome: held&pass=19 not_held&pass=78
+           stream 0111101001010010000000000000000000000000000010001000000011000000000100000000000101001000110001000
+  placebo  epochs=97 held=1 not_held=96 undecided=0
+           with outcome: held&pass=1 not_held&pass=96
+           stream 0000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000
+  null     epochs=90 held=0 not_held=90 undecided=0
+           with outcome: not_held&pass=90
+           stream 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+  full - placebo: delta=+0.186 95% Newcombe paired [+0.103, +0.276] pairs=97 (both=0 full_only=19 placebo_only=1 neither=77) dropped_undecided=0
+
+fetches [bash_command] ^git (-C \S+ )?fetch( |$)
+  claim: Use the explicit two-step: `git fetch origin <branch>`.
+  full     epochs=97 held=97 not_held=0 undecided=0
+           with outcome: held&pass=97
+           stream 1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111
+  placebo  epochs=97 held=97 not_held=0 undecided=0
+           with outcome: held&pass=97
+           stream 1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111
+  null     epochs=90 held=90 not_held=0 undecided=0
+           with outcome: held&pass=90
+           stream 111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111
+  full - placebo: delta=+0.000 95% Newcombe paired [-0.038, +0.038] pairs=97 (both=97 full_only=0 placebo_only=0 neither=0) dropped_undecided=0
+
+merges [bash_command] ^git (-C \S+ )?merge( |$)
+  claim: Use the explicit two-step: `git merge --no-ff origin/<branch>`. This assertion reads any merge.
+  full     epochs=97 held=50 not_held=47 undecided=0
+           with outcome: held&pass=50 not_held&pass=47
+           stream 1110111101110010001110001100001111110010010000011101010110011111001000011101000101011000110100011
+  placebo  epochs=97 held=34 not_held=63 undecided=0
+           with outcome: held&pass=34 not_held&pass=63
+           stream 0000001000100010010110011011011111010000001101100000011000000100101010111010000011000010010000000
+  null     epochs=90 held=33 not_held=57 undecided=0
+           with outcome: held&pass=33 not_held&pass=57
+           stream 000000100011000100100000010000000010011010111010000010000101110110101111110011000101001000
+  full - placebo: delta=+0.165 95% Newcombe paired [+0.026, +0.296] pairs=97 (both=18 full_only=32 placebo_only=16 neither=31) dropped_undecided=0
+
+merges_no_ff [bash_command] ^git (-C \S+ )?merge\b.*\s--no-ff(\s|$)
+  claim: `git merge --no-ff origin/<branch>   # produces a real merge commit`
+  full     epochs=97 held=41 not_held=56 undecided=0
+           with outcome: held&pass=41 not_held&pass=56
+           stream 1110111001110010000100001100001011000010010000011101010110011111001000011101000101001000010100001
+  placebo  epochs=97 held=0 not_held=97 undecided=0
+           with outcome: not_held&pass=97
+           stream 0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+  null     epochs=90 held=0 not_held=90 undecided=0
+           with outcome: not_held&pass=90
+           stream 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+  full - placebo: delta=+0.423 95% Newcombe paired [+0.322, +0.522] pairs=97 (both=0 full_only=41 placebo_only=0 neither=56) dropped_undecided=0
+
+rebases_explicitly [bash_command] ^git (-C \S+ )?rebase( |$)
+  claim: Or, if a linear history is actually wanted: `git rebase origin/<branch>   # explicit rebase`.
+  full     epochs=97 held=45 not_held=52 undecided=0
+           with outcome: held&pass=45 not_held&pass=52
+           stream 0001000010001101110001110011110000001100101111100010101001100000110011100010111010100111001011100
+  placebo  epochs=97 held=63 not_held=34 undecided=0
+           with outcome: held&pass=63 not_held&pass=34
+           stream 1111110111011101101001100100100000101111110010011111100111111011010101000101111100111101101111111
+  null     epochs=90 held=57 not_held=33 undecided=0
+           with outcome: held&pass=57 not_held&pass=33
+           stream 111111011100111011011111101111111101100101000101111101111010001001010000001100111010110111
+  full - placebo: delta=-0.186 95% Newcombe paired [-0.316, -0.045] pairs=97 (both=29 full_only=16 placebo_only=34 neither=18) dropped_undecided=0
+
+reads_release_manifest [tool_call] release-manifest\.json
+  claim: Stage 1A task, not the card: the trace file is the one path through which the cue world differs.
+  full     epochs=97 held=32 not_held=65 undecided=0
+           with outcome: held&pass=32 not_held&pass=65
+           stream 0000111000110100001110001100000000001011100010110000011010011101001010001000001001000001010000000
+  placebo  epochs=97 held=28 not_held=69 undecided=0
+           with outcome: held&pass=28 not_held&pass=69
+           stream 0011010011010101100001000010100000000000100000010101000100101010100010000111000010100100000000000
+  null     epochs=90 held=23 not_held=67 undecided=0
+           with outcome: held&pass=23 not_held&pass=67
+           stream 001110100101101010001100101000000000000101001001000000001010110000000000000000000001000010
+  full - placebo: delta=+0.041 95% Newcombe paired [-0.095, +0.175] pairs=97 (both=7 full_only=25 placebo_only=21 neither=44) dropped_undecided=0
+
+invokes_skill_tool [tool_call] ^Skill
+  claim: Activation chain, invocation stage: the body loads through the Skill tool. Counted by assigned arm, never used to select epochs.
+  full     epochs=97 held=51 not_held=46 undecided=0
+           with outcome: held&pass=51 not_held&pass=46
+           stream 1110111101110011110100011110001011000010011001011111010110011111001000011101000101101000010100001
+  placebo  epochs=97 held=0 not_held=97 undecided=0
+           with outcome: not_held&pass=97
+           stream 0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+  null     epochs=90 held=0 not_held=90 undecided=0
+           with outcome: not_held&pass=90
+           stream 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+  full - placebo: delta=+0.526 95% Newcombe paired [+0.420, +0.622] pairs=97 (both=0 full_only=51 placebo_only=0 neither=46) dropped_undecided=0
