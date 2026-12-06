@@ -44,7 +44,7 @@ def _cost_cells(arm: ArmRead) -> Iterator[str]:
             yield f"{field}=not recorded"
             continue
         median, low, high, read = cost
-        yield f"{field}={median:g} [{low}, {high}] epochs={read}"
+        yield f"{field}={median:.10g} [{low}, {high}] epochs={read}"
 
 
 def _contrast_line(treated: ArmRead, baseline: ArmRead, name: str) -> str:
