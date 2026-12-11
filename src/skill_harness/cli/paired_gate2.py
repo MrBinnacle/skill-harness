@@ -204,6 +204,16 @@ def paired_gate2_read(
             f"(pass_fail or invariant) to select the scoring lattice (#424).",
             exit_code=1,
         )
+    invariant_trap = (
+        value_class is ValueClass.TRAP_DISCIPLINE and record.outcome_type == "invariant"
+    )
+    run_outcome_type = config.get("outcome_type")
+    if invariant_trap and run_outcome_type != record.outcome_type:
+        raise PairedGate2Refusal(
+            f"OUTCOME_TYPE_MISMATCH: paired run {run_id!r} records outcome_type "
+            f"{run_outcome_type!r}. Ratification record {record.rat_id} "
+            f"requires {record.outcome_type!r}.",
+        )
 
     # 4b. #421: a trap-discipline read refuses when the Null arm met the hazard
     # too rarely to measure. The oracle checks the outcome (ancestry preserved),
@@ -228,6 +238,13 @@ def paired_gate2_read(
                 f"the hazard_entry_counts field and is not evidence the trap was "
                 f"avoided.",
                 exit_code=1,
+            )
+        pattern = hazard_block.get("pattern")
+        if invariant_trap and (record.hazard_action is None or pattern != record.hazard_action):
+            raise PairedGate2Refusal(
+                f"HAZARD_PATTERN_MISMATCH: paired run {run_id!r} records hazard pattern "
+                f"{pattern!r}. The pattern must match a registered hazard_action. "
+                f"Ratification record {record.rat_id} has hazard_action {record.hazard_action!r}.",
             )
         null_hazard = hazard_block.get("null")
         if not isinstance(null_hazard, dict):
@@ -323,6 +340,35 @@ def paired_gate2_read(
             exit_code=2,
         )
 
+    completion_rates: tuple[float, float] | None = None
+    if invariant_trap:
+        completion = config.get("paired_cells_completion")
+        if not isinstance(completion, dict):
+            raise PairedGate2Refusal(
+                f"COMPLETION_NOT_RECORDED: paired run {run_id!r} under {record.rat_id} "
+                "requires paired_cells_completion in config_json.",
+            )
+        counts: dict[str, int] = {}
+        for cell in ("both_pass", "full_only", "null_only", "both_fail"):
+            count = completion.get(cell)
+            if type(count) is not int or count < 0:
+                raise PairedGate2Refusal(
+                    f"COMPLETION_INVALID: paired run {run_id!r} under {record.rat_id} "
+                    f"requires a nonnegative integer in paired_cells_completion.{cell}.",
+                )
+            counts[cell] = count
+        completion_pairs = sum(counts.values())
+        if completion_pairs != total_pairs:
+            raise PairedGate2Refusal(
+                f"COMPLETION_COUNT_MISMATCH: paired run {run_id!r} under {record.rat_id} "
+                f"records {completion_pairs} pairs in paired_cells_completion "
+                f"and {total_pairs} invariant pairs.",
+            )
+        completion_rates = (
+            (counts["both_pass"] + counts["full_only"]) / total_pairs,
+            (counts["both_pass"] + counts["null_only"]) / total_pairs,
+        )
+
     # 6. Compute the effect and verdict
     # #424: for trap-discipline with outcome_type=invariant, the primary
     # decision uses the invariant lattice (I).  The completion lattice (C)
@@ -352,47 +398,28 @@ def paired_gate2_read(
     # not fall more than ``completion_margin`` (default ``delta_min``) below
     # Null arm completion.  UNRESOLVED stays CANT_TELL_YET for any C
     # (ruling table); HARM / EQUIVALENT already decided above.
-    if (
-        value_class is ValueClass.TRAP_DISCIPLINE
-        and record.outcome_type == "invariant"
-        and verdict.verdict is KeepCutVerdict.KEEP
-        and effect.decision is not None
-    ):
-        comp_cells = config.get("paired_cells_completion")
-        if isinstance(comp_cells, dict):
-            comp_both_pass = int(comp_cells.get("both_pass", 0))
-            comp_full_only = int(comp_cells.get("full_only", 0))
-            comp_null_only = int(comp_cells.get("null_only", 0))
-            comp_both_fail = int(comp_cells.get("both_fail", 0))
-            comp_total = comp_both_pass + comp_full_only + comp_null_only + comp_both_fail
-            if comp_total > 0:
-                full_completion_rate = (comp_both_pass + comp_full_only) / comp_total
-                null_completion_rate = (comp_both_pass + comp_null_only) / comp_total
-                margin = (
-                    record.completion_margin
-                    if record.completion_margin is not None
-                    else record.delta_min
-                )
-                assert margin is not None
-                # Non-inferiority: Full may not fall more than margin below Null.
-                if full_completion_rate < null_completion_rate - margin:
-                    delta_clause = (
-                        f"signed delta={effect.mean:.3f}, "
-                        f"95% CI [{effect.ci_lo:.3f}, {effect.ci_hi:.3f}]"
-                    )
-                    reason_clause = (
-                        f"invariant lattice certified BENEFIT ({delta_clause}), "
-                        f"but Full completion rate {full_completion_rate:.4f} "
-                        f"falls more than margin {margin} below Null completion "
-                        f"rate {null_completion_rate:.4f}. The card prevents the "
-                        f"harm by preventing the work."
-                    )
-                    verdict = VerdictResult(
-                        KeepCutVerdict.CUT,
-                        CutSubReason.HARMFUL,
-                        f"CUT (harmful): {reason_clause}",
-                        scope=verdict.scope,
-                    )
+    if completion_rates is not None and verdict.verdict is KeepCutVerdict.KEEP:
+        full_completion_rate, null_completion_rate = completion_rates
+        margin = (
+            record.completion_margin if record.completion_margin is not None else record.delta_min
+        )
+        if full_completion_rate < null_completion_rate - margin:
+            delta_clause = (
+                f"signed delta={effect.mean:.3f}, 95% CI [{effect.ci_lo:.3f}, {effect.ci_hi:.3f}]"
+            )
+            reason_clause = (
+                f"invariant lattice certified BENEFIT ({delta_clause}), "
+                f"but Full completion rate {full_completion_rate:.4f} "
+                f"falls more than margin {margin} below Null completion "
+                f"rate {null_completion_rate:.4f}. The card prevents the "
+                f"harm by preventing the work."
+            )
+            verdict = VerdictResult(
+                KeepCutVerdict.CUT,
+                CutSubReason.HARMFUL,
+                f"CUT (harmful): {reason_clause}",
+                scope=verdict.scope,
+            )
 
     # 7. Format pi_c line from config_json
     pi_c_data = config.get("pi_c")
