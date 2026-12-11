@@ -712,7 +712,7 @@ class TestPriorScreenVoidedByD4:
                 manifest=(entry,),
                 parse=lambda _path: _gitpull_screen_log(1.0, 1.0, 1.0),  # type: ignore[arg-type,return-value]
             )
-            assert report.mismatches == ()
+            assert len(report.ingested) == 1
             if supersede:
                 superseded = supersede_d4_screen_runs(conn)
                 assert len(superseded) == 1

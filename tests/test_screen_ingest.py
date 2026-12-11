@@ -82,6 +82,7 @@ def make_screen_log(
     skill_name: str = "some-skill",
     task_id: str = "task-null-1",
     fingerprint: str | None = PIN_FP,
+    status: str = "success",
 ) -> ParsedEvalLog:
     samples = tuple(
         make_null_sample(i, s, skill_name=skill_name, fingerprint=fingerprint)
@@ -91,7 +92,7 @@ def make_screen_log(
         task_name=f"{skill_name}-null",
         task_id=task_id,
         created="2026-07-10T12:00:00+00:00",
-        status="success",
+        status=status,
         samples=samples,
     )
 
@@ -141,6 +142,21 @@ def test_non_binary_score_refused(conn: sqlite3.Connection) -> None:
             d4_check_state="not_applicable",
             conn=conn,
         )
+
+
+def test_non_success_screen_refused(conn: sqlite3.Connection) -> None:
+    with pytest.raises(NotANullScreenError, match="status 'error'"):
+        write_screen_evidence(
+            parsed=make_screen_log(1.0, status="error"),
+            source_eval_sha256="sha-error",
+            admissibility_state="admissible",
+            inadmissibility_reason=None,
+            d4_check_state="not_applicable",
+            conn=conn,
+        )
+    assert conn.execute("SELECT COUNT(*) FROM screen_runs").fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM screen_trials").fetchone()[0] == 0
+    assert derive_p0_by_skill(conn) == []
 
 
 def test_non_null_condition_refused(conn: sqlite3.Connection) -> None:
@@ -510,7 +526,6 @@ def test_apply_manifest_clean(tmp_path: Path, conn: sqlite3.Connection) -> None:
 
     report = apply_manifest(root, conn, parse=fake_parse)
     assert len(report.ingested) == len(BATCH1_MANIFEST)
-    assert report.mismatches == ()
     # 3 admissible skills ceiling; store rows are historical transformative-lift
     # screens (#74/#76), so the CUT-on-ceiling mapping is exercised with that class.
     verdicts = {
@@ -549,24 +564,76 @@ def test_apply_manifest_rerun_skips_ingested_and_applies_new(
     assert second.ingested[0].skill_name == BATCH1_MANIFEST[-1].expected_skill
     assert len(second.skipped) == len(BATCH1_MANIFEST) - 1
     assert all("already ingested" in line for line in second.skipped)
-    assert second.mismatches == ()
     after = conn.execute("SELECT COUNT(*) FROM screen_runs").fetchone()[0]
     assert after == before + 1
 
 
-def test_apply_manifest_surfaces_pass_mismatch(tmp_path: Path, conn: sqlite3.Connection) -> None:
-    """A manifest whose expected_pass disagrees with the log must surface, not corrupt p0."""
+def test_apply_manifest_skips_repeat_in_same_manifest(
+    tmp_path: Path, conn: sqlite3.Connection
+) -> None:
     root = _fake_tree(tmp_path)
+    entry = BATCH1_MANIFEST[0]
+    log = make_screen_log(1.0, 1.0, 1.0, skill_name=entry.expected_skill)
 
-    def wrong_parse(path: Path) -> ParsedEvalLog:
-        entry = next(e for e in BATCH1_MANIFEST if str(path).endswith(e.rel_path.split("/")[-1]))
-        # force every log to 1/3 pass regardless of manifest expectation
-        return make_screen_log(
-            1.0, 0.0, 0.0, skill_name=entry.expected_skill, task_id=str(path.name)
-        )
+    report = apply_manifest(root, conn, manifest=(entry, entry), parse=lambda _: log)
 
-    report = apply_manifest(root, conn, parse=wrong_parse)
-    assert report.mismatches  # non-empty — the disagreement was caught
+    (result,) = report.ingested
+    assert report.skipped == (f"{entry.rel_path}: already ingested as {result.screen_run_id}",)
+    assert conn.execute("SELECT COUNT(*) FROM screen_runs").fetchone()[0] == 1
+
+
+@pytest.mark.parametrize(
+    ("scores", "skill_name", "status", "error_type", "diagnostic"),
+    [
+        (
+            (1.0, 0.0, 0.0),
+            "bayesian-eval-discipline",
+            "success",
+            ScreenManifestError,
+            "1 passing epochs != expected 3",
+        ),
+        (
+            (1.0, 1.0, 1.0),
+            "different-skill",
+            "success",
+            ScreenManifestError,
+            "skill 'different-skill' != expected 'bayesian-eval-discipline'",
+        ),
+        (
+            (1.0, 1.0, 1.0),
+            "bayesian-eval-discipline",
+            "error",
+            NotANullScreenError,
+            "status 'error'",
+        ),
+    ],
+    ids=("pass-count", "skill", "log-status"),
+)
+def test_apply_manifest_refuses_later_log_before_writing_anything(
+    tmp_path: Path,
+    conn: sqlite3.Connection,
+    scores: tuple[float, ...],
+    skill_name: str,
+    status: str,
+    error_type: type[ValueError],
+    diagnostic: str,
+) -> None:
+    root = _fake_tree(tmp_path)
+    good, bad = BATCH1_MANIFEST[:2]
+
+    def parse(path: Path) -> ParsedEvalLog:
+        if path == root / good.rel_path:
+            return make_screen_log(1.0, 1.0, 1.0, skill_name=good.expected_skill, task_id=path.name)
+        assert path == root / bad.rel_path
+        return make_screen_log(*scores, skill_name=skill_name, status=status, task_id=path.name)
+
+    for _ in range(2):
+        with pytest.raises(error_type) as exc_info:
+            apply_manifest(root, conn, manifest=(good, bad), parse=parse)
+        assert diagnostic in str(exc_info.value)
+        assert conn.execute("SELECT COUNT(*) FROM screen_runs").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM screen_trials").fetchone()[0] == 0
+        assert derive_p0_by_skill(conn) == []
 
 
 def test_apply_manifest_missing_file_raises(tmp_path: Path, conn: sqlite3.Connection) -> None:
@@ -798,7 +865,6 @@ def test_apply_manifest_d4_poison_refused(tmp_path: Path, conn: sqlite3.Connecti
     assert "hit=prompt" in reason
     assert "searched=prompt" in reason
     assert _stored_d4_check_state(conn, result.screen_run_id) == "ran_flagged"
-    assert report.mismatches == ()
     # p0 must not include this inadmissible screen
     rows = derive_p0_by_skill(conn)
     assert rows == []
@@ -831,7 +897,6 @@ def test_apply_manifest_d4_clean_admitted(tmp_path: Path, conn: sqlite3.Connecti
     assert result.admissibility_state == "admissible"
     assert _stored_admissibility(conn, result.screen_run_id) == ("admissible", None)
     assert _stored_d4_check_state(conn, result.screen_run_id) == "ran_clean"
-    assert report.mismatches == ()
     rows = derive_p0_by_skill(conn)
     assert len(rows) == 1
     assert rows[0].p0 == 1.0
@@ -886,7 +951,6 @@ def test_apply_manifest_d4_indirect_leak_via_fixture(
     assert "hit=prompt" not in reason
     assert "searched=prompt,RELEASING.md" in reason
     assert _stored_d4_check_state(conn, result.screen_run_id) == "ran_flagged"
-    assert report.mismatches == ()
     # Pure check still names the fixture file as the leak site.
     leak = check_d4_prompt_leak(rule, prompt, fixture_files)
     assert leak.leaked is True
@@ -924,7 +988,6 @@ def test_apply_manifest_no_d4_fields_is_admitted_as_not_applicable(
     assert result.admissibility_state == "admissible"
     assert _stored_admissibility(conn, result.screen_run_id) == ("admissible", None)
     assert _stored_d4_check_state(conn, result.screen_run_id) == "not_applicable"
-    assert report.mismatches == ()
 
 
 def test_store_refuses_an_admissible_row_carrying_a_reason(
@@ -1041,7 +1104,6 @@ def test_apply_manifest_keeps_a_curated_inadmissibility_reason(
         "inadmissible",
         "apparatus_void: oracle harness crashed",
     )
-    assert report.mismatches == ()
 
 
 def test_apply_manifest_refuses_rule_without_prompt(

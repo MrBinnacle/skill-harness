@@ -51,7 +51,7 @@ class ScreenIngestError(ValueError):
 
 
 class NotANullScreenError(ScreenIngestError):
-    """Raised when a log is not a valid Null-only screen (wrong condition / no samples)."""
+    """Raised when a log does not contain a successful Null-only screen."""
 
 
 class AlreadyIngestedScreenError(ScreenIngestError):
@@ -115,7 +115,8 @@ def write_screen_evidence(
     not a silent ``unknown_legacy`` (the SQLite column default reserved for
     pre-migration rows). Callers that never ran D4 pass ``not_applicable``.
 
-    :raises NotANullScreenError: the log has no samples or a non-Null sample.
+    :raises NotANullScreenError: the log is unsuccessful or its samples do not
+        form a Null-only screen for one skill.
     :raises ScreenIngestError: a trial score is not a binary pass/fail, or the
         (state, reason) pair is inconsistent.
     :raises AlreadyIngestedScreenError: this source task id was already ingested.
@@ -130,19 +131,7 @@ def write_screen_evidence(
             "a post-migration write must name not_applicable, ran_clean, or ran_flagged"
         )
 
-    if not parsed.samples:
-        raise NotANullScreenError(f"screen log {parsed.task_name!r} has no samples")
-    wrong = sorted({s.condition for s in parsed.samples if s.condition != "null"})
-    if wrong:
-        raise NotANullScreenError(
-            f"screen log {parsed.task_name!r} carries non-Null condition(s) {wrong}; "
-            "a Stage-0 screen is Null-only"
-        )
-
-    skill_names = {s.skill_name for s in parsed.samples}
-    if len(skill_names) != 1:
-        raise NotANullScreenError(f"screen log disagrees on the skill: {sorted(skill_names)}")
-    skill_name = next(iter(skill_names))
+    skill_name, outcomes = validate_screen_log(parsed)
     subject_model = parsed.samples[0].subject_model
     fingerprints = {s.harness_pin_fingerprint for s in parsed.samples}
     fingerprint = next(iter(fingerprints)) if len(fingerprints) == 1 else None
@@ -154,7 +143,6 @@ def write_screen_evidence(
         )
 
     now = _utcnow_iso()
-    n_pass = 0
     with writer_transaction(conn):
         insert_screen_run(
             conn,
@@ -172,9 +160,7 @@ def write_screen_evidence(
                 ingested_at=now,
             ),
         )
-        for s in parsed.samples:
-            passed = _passed(s.score_value, parsed.task_name)
-            n_pass += passed
+        for s, passed in zip(parsed.samples, outcomes, strict=True):
             insert_screen_trial(
                 conn,
                 ScreenTrialWrite(
@@ -194,7 +180,28 @@ def write_screen_evidence(
         skill_name=skill_name,
         admissibility_state=admissibility_state,
         n_trials=len(parsed.samples),
-        n_pass=n_pass,
+        n_pass=sum(outcomes),
+    )
+
+
+def validate_screen_log(parsed: ParsedEvalLog) -> tuple[str, tuple[int, ...]]:
+    """Return the skill name and binary trial outcomes of a valid screen."""
+    if parsed.status != "success":
+        raise NotANullScreenError(f"screen log {parsed.task_name!r} has status {parsed.status!r}")
+    if not parsed.samples:
+        raise NotANullScreenError(f"screen log {parsed.task_name!r} has no samples")
+    wrong = sorted({s.condition for s in parsed.samples if s.condition != "null"})
+    if wrong:
+        raise NotANullScreenError(
+            f"screen log {parsed.task_name!r} carries non-Null condition(s) {wrong}; "
+            "a Stage-0 screen is Null-only"
+        )
+
+    skill_names = {s.skill_name for s in parsed.samples}
+    if len(skill_names) != 1:
+        raise NotANullScreenError(f"screen log disagrees on the skill: {sorted(skill_names)}")
+    return next(iter(skill_names)), tuple(
+        _passed(sample.score_value, parsed.task_name) for sample in parsed.samples
     )
 
 
