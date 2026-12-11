@@ -3544,9 +3544,11 @@ def screen_backfill_cmd(
     """
     from skill_harness.subject.screen_backfill import (
         BATCH1_MANIFEST,
+        ScreenManifestError,
         apply_manifest,
         supersede_d4_screen_runs,
     )
+    from skill_harness.subject.screen_ingest import ScreenIngestError
 
     if not execute:
         _console().print("\n[bold yellow]DRY-RUN[/] — batch-1 screen manifest (no writes):")
@@ -3562,7 +3564,10 @@ def screen_backfill_cmd(
         return
 
     with StorageContext(evidence_db, runtime_db) as ctx:
-        report = apply_manifest(screens_root, ctx.evidence_conn)
+        try:
+            report = apply_manifest(screens_root, ctx.evidence_conn)
+        except (ScreenManifestError, ScreenIngestError) as exc:
+            raise click.ClickException(str(exc)) from exc
         # #402: re-disposition the four D4-finding rows via the supersession path.
         # Idempotent: already-superseded rows are skipped.
         redispositioned = supersede_d4_screen_runs(ctx.evidence_conn)
@@ -3586,13 +3591,6 @@ def screen_backfill_cmd(
             f"\n[yellow]Re-dispositioned[/] {len(redispositioned)} screen run(s) "
             "via supersession (#402 D4 / stale-pin disposition table)."
         )
-    if report.mismatches:
-        _console().print(
-            "\n[bold red]AUDIT MISMATCHES[/] (manifest disagrees with stored evidence):"
-        )
-        for m in report.mismatches:
-            _console().print(f"  [red]{_sanitize_clause_text(m, max_len=None)}[/]")
-        raise click.ClickException("backfill audit failed — see mismatches above")
     _console().print("\n[dim]Run 'screen verdict' to see the derived keep/cut verdicts.[/]")
 
 
