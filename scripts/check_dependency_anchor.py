@@ -51,6 +51,7 @@ import urllib.request
 from pathlib import Path
 from typing import Final
 
+from packaging.requirements import InvalidRequirement, Requirement
 from packaging.version import InvalidVersion, Version
 
 PYPI_URL: Final[str] = "https://pypi.org/pypi/{package}/{version}/json"
@@ -182,6 +183,19 @@ def check_exact_pin_constraint(
         if not match:
             continue
         if match.group(1).lower().replace("-", "_") != target:
+            continue
+        # Only exclude a dependency proven optional independent of OS/Python.
+        # Other marker expressions remain conservative: this preflight gate
+        # runs once for a matrix of targets, not just the current runner.
+        try:
+            marker = Requirement(req).marker
+        except InvalidRequirement:
+            marker = None  # Keep the prior exact-pin check on unknown metadata.
+        if (
+            marker is not None
+            and re.fullmatch(r'extra == "[^"]+"', str(marker))
+            and not marker.evaluate({"extra": ""})
+        ):
             continue
         rest = req.strip()[match.end() :].strip()
         # Drop extras, markers and comments; keep the specifier list.
