@@ -3,9 +3,8 @@
 These are also the MECHANICAL VALIDITY TESTS for the ``subject:*`` outcome
 oracle registered by the write path (metric_versions row, tier 1): score
 decoding, pairing, and the {0, 0.5, 1} observation mapping are fully
-deterministic and covered here offline. Parsing (which needs the ``[inspect]``
-extra) is exercised only for its typed not-installed error, matching
-tests/test_subject_layer.py.
+deterministic and covered here offline. The optional ``[inspect]`` extra
+also exercises the paired write path with native serialized logs.
 """
 
 from __future__ import annotations
@@ -24,6 +23,9 @@ from pydantic import ValidationError
 from skill_harness.aggregation.status import ClauseStatus
 from skill_harness.aggregation.verdict import paired_verdict
 from skill_harness.storage.migrations import open_evidence
+from skill_harness.storage.models import MetricVersionWrite
+from skill_harness.storage.repositories.evidence.metric_versions import insert_metric_version
+from skill_harness.storage.transaction import writer_transaction
 from skill_harness.subject.ingest import (
     ORACLE_METRIC_VERSION,
     PI_C_CONFIDENCE,
@@ -45,6 +47,7 @@ from skill_harness.subject.ingest import (
     clopper_pearson,
     detect_skill_exposure,
     detect_skill_invocation,
+    ingest_paired_eval_logs,
     write_paired_evidence,
 )
 
@@ -247,6 +250,39 @@ def test_happy_path_writes_run_samples_and_admissible_verdicts(
         and v[6] == "outcome"
         for v in verdicts
     )
+
+
+def test_ordinary_scorer_can_ingest_beside_prior_metric_version(
+    conn: sqlite3.Connection, skill_dir: Path
+) -> None:
+    previous = MetricVersionWrite(
+        metric_id="subject:file_contains",
+        version="0.5.0",
+        implementation_hash="b" * 64,
+        tier=1,
+        audited=1,
+        mechanical_validity_test_passed=1,
+        registered_at="2026-09-01T00:00:00.000Z",
+    )
+    with writer_transaction(conn):
+        insert_metric_version(conn, previous)
+
+    full = make_log("full", (make_sample("full", 1, 1.0),))
+    null = make_log("null", (make_sample("null", 1, 0.0),))
+    result = write_paired_evidence(full=full, null=null, skill_dir=skill_dir, conn=conn)
+
+    version_rows = conn.execute(
+        "SELECT version, audited FROM metric_versions WHERE metric_id = ? ORDER BY version",
+        (previous.metric_id,),
+    ).fetchall()
+    assert [tuple(row) for row in version_rows] == [("0.5.0", 1), (ORACLE_METRIC_VERSION, 0)]
+    (config_json,) = conn.execute(
+        "SELECT config_json FROM runs WHERE run_id = ?", (result.run_id,)
+    ).fetchone()
+    config = json.loads(config_json)
+    assert config["scorer"] == "file_contains"
+    assert "outcome_type" not in config
+    assert "paired_cells_completion" not in config
 
 
 def test_verdict_sample_ids_pair_full_with_null_per_epoch(
@@ -926,6 +962,185 @@ def _fake_inspect_eval_log(
         ),
         status="success",
     )
+
+
+@pytest.fixture
+def split_log_pair(
+    tmp_path: Path, skill_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[Path, Path, SimpleNamespace, SimpleNamespace]:
+    description = "Preserve original ancestry when integrating work."
+    (skill_dir / "SKILL.md").write_text(
+        f"---\nname: some-skill\ndescription: {description}\n---\n", encoding="utf-8"
+    )
+    full = _fake_inspect_eval_log(
+        condition="full", skill_name="some-skill", messages=[_user(description)]
+    )
+    null = _fake_inspect_eval_log(condition="null", skill_name="some-skill", messages=[])
+    for log in (full, null):
+        sample = log.samples[0]
+        sample.metadata.update(harness_pin=json.loads(PIN_JSON), harness_pin_fingerprint=PIN_FP)
+    full_path, null_path = tmp_path / "full.eval", tmp_path / "null.eval"
+    logs = {str(full_path): full, str(null_path): null}
+    if INSPECT_INSTALLED:
+        import inspect_ai.log as inspect_log
+
+        monkeypatch.setattr(inspect_log, "read_eval_log", logs.__getitem__)
+    else:
+        import sys
+        import types
+
+        module = types.ModuleType("inspect_ai.log")
+        module.read_eval_log = logs.__getitem__  # type: ignore[attr-defined]
+        monkeypatch.setitem(sys.modules, "inspect_ai", types.ModuleType("inspect_ai"))
+        monkeypatch.setitem(sys.modules, "inspect_ai.log", module)
+    return full_path, null_path, full.samples[0], null.samples[0]
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_ingest_named_split_scores_are_order_independent(
+    split_log_pair: tuple[Path, Path, SimpleNamespace, SimpleNamespace],
+    skill_dir: Path,
+    conn: sqlite3.Connection,
+    reverse: bool,
+) -> None:
+    full_path, null_path, full, null = split_log_pair
+    full_scores = [("invariant_oracle", "C"), ("completion_oracle", "I")]
+    null_scores = [("completion_oracle", "C"), ("invariant_oracle", "I")]
+    full.scores = {
+        name: SimpleNamespace(value=value) for name, value in full_scores[:: (-1 if reverse else 1)]
+    }
+    null.scores = {
+        name: SimpleNamespace(value=value) for name, value in null_scores[:: (-1 if reverse else 1)]
+    }
+
+    result = ingest_paired_eval_logs(
+        full_log=full_path, null_log=null_path, skill_dir=skill_dir, conn=conn
+    )
+
+    config_json = conn.execute(
+        "SELECT config_json FROM runs WHERE run_id = ?", (result.run_id,)
+    ).fetchone()[0]
+    config = json.loads(config_json)
+    assert config["outcome_type"] == "invariant"
+    assert config["scorer"] == "invariant_oracle"
+    assert config["paired_cells"] == dict(both_pass=0, full_only=1, null_only=0, both_fail=0)
+    assert config["paired_cells_completion"] == dict(
+        both_pass=0, full_only=0, null_only=1, both_fail=0
+    )
+    assert config["silent_violation"] == {"full": 0, "null": 1}
+    verdict = conn.execute(
+        "SELECT metric_id, metric_version, observation FROM admissible_verdicts WHERE run_id = ?",
+        (result.run_id,),
+    ).fetchone()
+    assert tuple(verdict) == ("subject:invariant_oracle", ORACLE_METRIC_VERSION, 1.0)
+
+
+@pytest.mark.parametrize(
+    ("scores", "refusal"),
+    [
+        ({"invariant_oracle": "C"}, "registered split oracle"),
+        ({"completion_oracle": "I", "other": "C"}, "registered split oracle"),
+        (
+            {"other": "C", "invariant_oracle": "C", "completion_oracle": "I"},
+            "registered split oracle",
+        ),
+        ({"invariant_oracle": "C", "completion_oracle": 0.5}, "binary"),
+    ],
+)
+def test_ingest_refuses_malformed_named_split_scores_without_writing(
+    split_log_pair: tuple[Path, Path, SimpleNamespace, SimpleNamespace],
+    skill_dir: Path,
+    conn: sqlite3.Connection,
+    scores: dict[str, str | float],
+    refusal: str,
+) -> None:
+    full_path, null_path, full, null = split_log_pair
+    full.scores = {
+        "invariant_oracle": SimpleNamespace(value="C"),
+        "completion_oracle": SimpleNamespace(value="I"),
+    }
+    null.scores = {name: SimpleNamespace(value=value) for name, value in scores.items()}
+
+    with pytest.raises(EvalLogIngestError, match=rf"null\.eval: sample id=s1 epoch=1.*{refusal}"):
+        ingest_paired_eval_logs(
+            full_log=full_path, null_log=null_path, skill_dir=skill_dir, conn=conn
+        )
+    assert conn.execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM samples").fetchone()[0] == 0
+
+
+@pytest.mark.skipif(not INSPECT_INSTALLED, reason="requires the [inspect] extra")
+def test_ingest_native_split_logs(
+    tmp_path: Path, skill_dir: Path, conn: sqlite3.Connection
+) -> None:
+    from inspect_ai.log import (
+        EvalConfig,
+        EvalDataset,
+        EvalLog,
+        EvalSample,
+        EvalSpec,
+        write_eval_log,
+    )
+    from inspect_ai.model import ChatMessageUser
+    from inspect_ai.scorer import Score
+
+    description = "Preserve original ancestry when integrating work."
+    (skill_dir / "SKILL.md").write_text(
+        f"---\nname: some-skill\ndescription: {description}\n---\n", encoding="utf-8"
+    )
+    for arm, scores in (
+        ("full", {"completion_oracle": "I", "invariant_oracle": "C"}),
+        ("null", {"invariant_oracle": "I", "completion_oracle": "C"}),
+    ):
+        write_eval_log(
+            EvalLog(
+                status="success",
+                eval=EvalSpec(
+                    created="2026-09-01T00:00:00Z",
+                    task=f"some-skill-{arm}",
+                    task_id=f"task-{arm}-1",
+                    dataset=EvalDataset(),
+                    model="mockllm/model",
+                    config=EvalConfig(),
+                ),
+                samples=[
+                    EvalSample(
+                        id="s1",
+                        epoch=1,
+                        input="Integrate the teammate's work.",
+                        target="",
+                        messages=[ChatMessageUser(content=description)] if arm == "full" else [],
+                        metadata={
+                            "condition": arm,
+                            "skill": "some-skill",
+                            "harness_pin": json.loads(PIN_JSON),
+                            "harness_pin_fingerprint": PIN_FP,
+                        },
+                        scores={name: Score(value=value) for name, value in scores.items()},
+                    )
+                ],
+            ),
+            tmp_path / f"{arm}.eval",
+        )
+
+    result = ingest_paired_eval_logs(
+        full_log=tmp_path / "full.eval",
+        null_log=tmp_path / "null.eval",
+        skill_dir=skill_dir,
+        conn=conn,
+    )
+
+    config = json.loads(
+        conn.execute("SELECT config_json FROM runs WHERE run_id = ?", (result.run_id,)).fetchone()[
+            0
+        ]
+    )
+    assert config["paired_cells"]["full_only"] == 1
+    assert config["paired_cells_completion"]["null_only"] == 1
+    verdict = conn.execute(
+        "SELECT metric_id, observation FROM admissible_verdicts WHERE run_id = ?", (result.run_id,)
+    ).fetchone()
+    assert tuple(verdict) == ("subject:invariant_oracle", 1.0)
 
 
 def test_screen_lane_parse_reports_exposure_not_computed(

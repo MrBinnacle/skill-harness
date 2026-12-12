@@ -322,10 +322,10 @@ from types import SimpleNamespace  # noqa: E402
 
 _INSPECT_INSTALLED = find_spec("inspect_ai") is not None
 
-#: The oracle identity 0.5.0 implementation hash of subject/ingest.py (#424).
+#: The oracle identity 0.5.1 implementation hash of subject/ingest.py (#424).
 #: If this hash moves, ingest.py was edited and the oracle identity must bump
 #: with regenerated mutation receipts.
-_INGEST_PY_HASH = "d3064dd5c232d878b5c98a940bf3f7348c23747572f87f68e8cb14bbc31dea48"
+_INGEST_PY_HASH = "6a09f8393d80cb1f1e568dcf5b972fa78187f7d29c5e91603b6af976cd20264d"
 
 
 def _bash_call(command: str) -> SimpleNamespace:
@@ -607,30 +607,30 @@ class TestPriorMeasurements:
 
 
 # ---------------------------------------------------------------------------
-# #421: ingest.py byte-identical — the oracle identity 0.4.1 hash is unchanged
+# Subject oracle implementation identity
 # ---------------------------------------------------------------------------
 
 
-class TestIngestOracleIdentity050:
-    """#424: oracle metric identity 0.5.0 after the split-oracle ingest change."""
+class TestIngestOracleIdentity051:
+    """MRB-351: oracle metric identity 0.5.1 pins the named split-oracle decoder."""
 
-    def test_ingest_py_hash_matches_0_5_0_identity(self) -> None:
-        """The oracle identity 0.5.0 implementation hash is the live ingest bytes."""
+    def test_ingest_py_hash_matches_0_5_1_identity(self) -> None:
+        """The oracle identity 0.5.1 implementation hash is the live ingest bytes."""
         import hashlib
 
         from skill_harness.subject import ingest as ingest_module
 
         live_hash = hashlib.sha256(Path(ingest_module.__file__).read_bytes()).hexdigest()
         assert live_hash == _INGEST_PY_HASH, (
-            "subject/ingest.py was modified; the oracle identity 0.5.0 hash "
+            "subject/ingest.py was modified; the oracle identity 0.5.1 hash "
             f"moved from {_INGEST_PY_HASH} to {live_hash}. "
             "Bump ORACLE_METRIC_VERSION and regenerate mutation receipts."
         )
 
-    def test_oracle_metric_version_is_0_5_0(self) -> None:
+    def test_oracle_metric_version_is_0_5_1(self) -> None:
         from skill_harness.subject.ingest import ORACLE_METRIC_VERSION
 
-        assert ORACLE_METRIC_VERSION == "0.5.0"
+        assert ORACLE_METRIC_VERSION == "0.5.1"
 
 
 # ---------------------------------------------------------------------------
