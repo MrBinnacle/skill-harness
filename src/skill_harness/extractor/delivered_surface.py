@@ -92,7 +92,7 @@ def _parse_listing_card(line: str) -> tuple[str, str] | None:
     name, separator, description = line[2:].partition(": ")
     if not name:
         return None
-    if separator or len(name.split()) == 1:
+    if separator or not any(char.isspace() for char in name):
         return name, description
     return None
 

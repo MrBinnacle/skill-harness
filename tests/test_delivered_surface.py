@@ -124,6 +124,22 @@ def test_name_only_cards_preserve_listing_order_and_cost() -> None:
     assert "out-of-block" not in result.listing_text
 
 
+@pytest.mark.parametrize("malformed", ["-  extra-space", "- \ttab"])
+def test_whitespace_after_bullet_prefix_ends_listing(malformed: str) -> None:
+    subject = {"later": "A later description."}
+    listing = (
+        "The following skills are available for use with the Skill tool:\n"
+        "- first: The first skill.\n"
+        f"{malformed}\n"
+        "- later: A later description."
+    )
+    result = extract_delivered_listing([_user(listing)], subject)
+
+    assert result.non_subject_cards == ("first",)
+    assert result.subject_cards[0].status == "dropped"
+    assert malformed not in result.listing_text
+
+
 def test_listing_excludes_task_bullets_before_and_after_the_delivered_block() -> None:
     """Only Claude Code's listing cards contribute positions and token counts."""
     description = "Antidisestablishmentarianism requires careful handling."
