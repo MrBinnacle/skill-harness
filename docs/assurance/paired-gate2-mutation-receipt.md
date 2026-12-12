@@ -4,10 +4,17 @@
 **Generator:** `scripts/mutation_receipt.py --select 389`. **Machine-readable record:**
 `docs/assurance/paired-gate2-mutation-receipt.json`.
 **Pinned by content, not by commit:** `src/skill_harness/cli/paired_gate2.py` at
-`sha256:fd0adf9ca96ef6f0455aa526edb6a80a33ca906821e6cb0cde539644ed971f57`.
-**Commit at generation:** `c7e43bf` — informational only. A rebase
+`sha256:71bc7dd63340ae2fec952f85b440bb8f7c6c8363cc5b8fba8f93a92c396ffc44`.
+**Commit at generation:** `fc30770` — informational only. A rebase
 rewrites it and later commits move HEAD past it, so currency is checked against the digest
-above by `tests/test_mutation_receipt.py`. **Python:** 3.13.15.
+above by `tests/test_mutation_receipt.py`. **Python:** 3.13.17.
+
+**Regenerated 2026-12-12 for #895.** The invariant outcome, hazard pattern and completion
+checks changed the paired reader. Both #389 mutants ran against the revised reader.
+Each clean baseline passed and each existing detector killed its named mutant.
+The machine-readable receipt uses worktree-relative module paths to omit the local
+account path. The preceding generation was pinned at
+`sha256:fd0adf9ca96ef6f0455aa526edb6a80a33ca906821e6cb0cde539644ed971f57`.
 
 **Regenerated 2026-09-08 for #438.** Commit `c7e43bf` added the `HAZARD_UNDECIDED` refusal and
 made `_arm_entered_msg` render an arm's undecided epochs, which moved `paired_gate2.py` bytes and

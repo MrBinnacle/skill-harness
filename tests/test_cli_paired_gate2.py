@@ -115,6 +115,7 @@ def _seed_run(
     runner: dict[str, str] | None = None,
     with_runner: bool = True,
     hazard: dict[str, Any] | bool | None = True,
+    invariant: bool = False,
 ) -> None:
     config: dict[str, Any] = {
         "paired_cells": {
@@ -133,6 +134,9 @@ def _seed_run(
             "confidence": 0.95,
         },
     }
+    if invariant:
+        config["outcome_type"] = "invariant"
+        config["paired_cells_completion"] = config["paired_cells"]
     if with_runner:
         runner_dict: dict[str, Any] = dict(_RUNNER_DECLARED if runner is None else runner)
         # #421: the hazard block records both arms and the registered floor.
@@ -242,6 +246,7 @@ class TestEquivalentNonTransformative:
             null_only=2,
             both_fail=6,
             hazard=hazard,
+            invariant=True,
         )
         # RAT with outcome_type so the #424 check passes.
         _write_rat_with_hazard(tmp_path / "RAT-0001-test.md", n=16, hazard_floor=_HAZARD_FLOOR)
@@ -285,6 +290,7 @@ class TestCountMismatch:
             pi_c_hat=0.0,
             pi_c_trials=8,
             hazard=hazard,
+            invariant=True,
         )
         # RAT with outcome_type so the #424 check passes.
         _write_rat_with_hazard(tmp_path / "RAT-0001-test.md", n=32, hazard_floor=_HAZARD_FLOOR)
@@ -602,6 +608,7 @@ class TestHazardUndecided:
             null_only=0,
             both_fail=0,
             hazard=_hazard_block(null_entered=16, null_undecided=2, full_undecided=0),
+            invariant=True,
         )
         rat = tmp_path / "RAT-0001-test.md"
         _write_rat_with_hazard(rat, n=32)
@@ -632,6 +639,7 @@ class TestHazardUndecided:
             null_only=0,
             both_fail=0,
             hazard=_hazard_block(null_entered=16, null_undecided=0, full_undecided=0),
+            invariant=True,
         )
         rat = tmp_path / "RAT-0001-test.md"
         _write_rat_with_hazard(rat, n=32)
@@ -668,6 +676,7 @@ class TestHazardUndecided:
             null_only=0,
             both_fail=0,
             hazard=block,
+            invariant=True,
         )
         rat = tmp_path / "RAT-0001-test.md"
         _write_rat_with_hazard(rat, n=32)
@@ -696,6 +705,7 @@ class TestHazardUndecided:
             null_only=0,
             both_fail=0,
             hazard=_hazard_block(null_entered=16, null_undecided=0, full_undecided=3),
+            invariant=True,
         )
         rat = tmp_path / "RAT-0001-test.md"
         _write_rat_with_hazard(rat, n=32)
@@ -728,6 +738,7 @@ class TestHazardNotMet:
             null_only=0,
             both_fail=0,
             hazard=_hazard_block(null_entered=0),
+            invariant=True,
         )
         rat = tmp_path / "RAT-0001-test.md"
         _write_rat_with_hazard(rat, n=32)
@@ -764,6 +775,7 @@ class TestHazardNotMet:
             null_only=0,
             both_fail=0,
             hazard=_hazard_block(null_entered=3),
+            invariant=True,
         )
         rat = tmp_path / "RAT-0001-test.md"
         _write_rat_with_hazard(rat, n=32, hazard_floor=0.20)
@@ -836,6 +848,7 @@ class TestHazardNotRecorded:
             null_only=0,
             both_fail=0,
             hazard=None,
+            invariant=True,
         )
         # Use a RAT with outcome_type so the outcome_type check passes.
         _write_rat_with_hazard(tmp_path / "RAT-0001-test.md", n=32, hazard_floor=0.20)
@@ -904,6 +917,7 @@ class TestHazardPositivePath:
             null_only=0,
             both_fail=0,
             hazard=_hazard_block(null_entered=7, full_entered=5),
+            invariant=True,
         )
         rat = tmp_path / "RAT-0001-test.md"
         _write_rat_with_hazard(rat, n=32, hazard_floor=0.20)
@@ -992,7 +1006,14 @@ class TestHazardRoundTrip:
 
         # Merge into the seed config (simulating what ingest records)
         seed_config: dict[str, Any] = {
+            "outcome_type": "invariant",
             "paired_cells": {
+                "both_pass": 32,
+                "full_only": 0,
+                "null_only": 0,
+                "both_fail": 0,
+            },
+            "paired_cells_completion": {
                 "both_pass": 32,
                 "full_only": 0,
                 "null_only": 0,
@@ -1044,6 +1065,7 @@ class TestHazardRoundTrip:
             null_only=0,
             both_fail=0,
             hazard=None,
+            invariant=True,
         )
         rat = tmp_path / "RAT-0001-test.md"
         _write_rat_with_hazard(rat, n=32, hazard_floor=0.20)
@@ -1167,11 +1189,13 @@ def _seed_run_424(
     full_only: int = 0,
     null_only: int = 0,
     both_fail: int = 0,
-    comp_both_pass: int | None = None,
-    comp_full_only: int | None = None,
-    comp_null_only: int | None = None,
-    comp_both_fail: int | None = None,
+    comp_both_pass: int = 32,
+    comp_full_only: int = 0,
+    comp_null_only: int = 0,
+    comp_both_fail: int = 0,
     hazard: dict[str, Any] | None = None,
+    outcome_type: str | None = "invariant",
+    include_completion: bool = True,
 ) -> None:
     """Seed a run with optional completion-lattice cells (#424)."""
     config: dict[str, Any] = {
@@ -1201,13 +1225,14 @@ def _seed_run_424(
         }
     runner_dict["hazard"] = hazard
     config["runner"] = runner_dict
-    # Completion lattice for split-oracle runs
-    if comp_both_pass is not None:
+    if outcome_type is not None:
+        config["outcome_type"] = outcome_type
+    if include_completion:
         config["paired_cells_completion"] = {
             "both_pass": comp_both_pass,
-            "full_only": comp_full_only or 0,
-            "null_only": comp_null_only or 0,
-            "both_fail": comp_both_fail or 0,
+            "full_only": comp_full_only,
+            "null_only": comp_null_only,
+            "both_fail": comp_both_fail,
         }
     conn.execute(
         "INSERT INTO runs (run_id, skill_id, run_kind, config_json, started_at, completed_at)"
@@ -1526,6 +1551,8 @@ class TestPassFailRunReadUnderTrapDiscipline:
             full_only=16,
             null_only=0,
             both_fail=16,
+            outcome_type=None,
+            include_completion=False,
         )
         # Write a RAT with outcome_type=pass_fail
         _write_rat_424(tmp_path / "RAT-0001-test.md", n=32, outcome_type="pass_fail")
@@ -1543,3 +1570,58 @@ class TestPassFailRunReadUnderTrapDiscipline:
         assert result.exit_code == 0
         assert "CANT_TELL_YET" in result.output
         assert "wrong_instrument" in result.output.lower()
+
+
+@pytest.mark.parametrize(
+    ("outcome_type", "include_completion", "completion_pairs", "pattern", "reason"),
+    [
+        (None, True, 32, _N424_HAZARD_PATTERN, "outcome_type"),
+        ("pass_fail", True, 32, _N424_HAZARD_PATTERN, "outcome_type"),
+        ("invariant", False, 32, _N424_HAZARD_PATTERN, "paired_cells_completion"),
+        ("invariant", True, 0, _N424_HAZARD_PATTERN, "paired_cells_completion"),
+        ("invariant", True, 31, _N424_HAZARD_PATTERN, "paired_cells_completion"),
+        ("invariant", True, 32, ".*", "hazard_action"),
+        ("invariant", True, 32, None, "hazard_action"),
+    ],
+)
+def test_invariant_read_refuses_unbound_evidence(
+    tmp_path: Path,
+    evidence: sqlite3.Connection,
+    outcome_type: str | None,
+    include_completion: bool,
+    completion_pairs: int,
+    pattern: str | None,
+    reason: str,
+) -> None:
+    hazard = _hazard_block(null_entered=32, null_epochs=32, full_entered=4, full_epochs=32)
+    if pattern is None:
+        del hazard["pattern"]
+    else:
+        hazard["pattern"] = pattern
+    _seed_run_424(
+        evidence,
+        "run-unbound",
+        full_only=20,
+        both_fail=12,
+        comp_both_pass=completion_pairs,
+        hazard=hazard,
+        outcome_type=outcome_type,
+        include_completion=include_completion,
+    )
+    rat = tmp_path / "RAT-0001-test.md"
+    _write_rat_424(rat)
+
+    result = _invoke(
+        "run",
+        "evaluate-paired",
+        "run-unbound",
+        str(rat),
+        "trap-discipline",
+        "--evidence-db",
+        str(tmp_path / "evidence.db"),
+    )
+
+    assert result.exit_code == 1, result.output
+    assert reason in result.output
+    assert "Decision:" not in result.output
+    assert "Verdict:" not in result.output
