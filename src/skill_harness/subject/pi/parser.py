@@ -103,7 +103,7 @@ class RosterAttestationError(PiParseError):
 
 
 class NullPromptContaminationError(PiParseError):
-    """The first Null request contains the treatment description outside the listing."""
+    """The first Null request contains the treatment description outside its native card."""
 
 
 class MidEpochIdentityChangeError(PiParseError):
@@ -341,11 +341,15 @@ def _detect_exposure(payload: dict[str, Any], spec: EpochSpec, *, cwd: Path) -> 
                 f"first provider request has a skill card named {name!r} whose "
                 "description or location differs from the treatment SKILL.md"
             )
-    if spec.condition == "null" and any(expected_description in text for text in (*prose, *user)):
-        raise NullPromptContaminationError(
-            f"first Null provider request contains {name!r}'s description outside the native "
-            "skill listing"
-        )
+    if spec.condition == "null":
+        other_descriptions = [
+            description for card, (description, _) in cards.items() if card != name
+        ]
+        if any(expected_description in text for text in (*prose, *user, *other_descriptions)):
+            raise NullPromptContaminationError(
+                f"first Null provider request contains {name!r}'s description outside its "
+                "native skill card"
+            )
     return name in cards
 
 

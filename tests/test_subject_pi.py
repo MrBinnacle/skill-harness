@@ -608,11 +608,20 @@ def test_parse_does_not_classify_unknown_capture_as_clean_null(
         )
 
 
-def test_parse_null_refuses_copied_description_in_provider_prompt(
-    tmp_path: Path, skill_dir: Path, baseline_dir: Path
+@pytest.mark.parametrize("source", ["user prompt", "another skill card"])
+def test_parse_null_refuses_copied_description(
+    source: str, tmp_path: Path, skill_dir: Path, baseline_dir: Path
 ) -> None:
-    payload = _payload("Do the task.")
-    payload["messages"] = [{"role": "user", "content": SKILL_DESCRIPTION}]
+    if source == "user prompt":
+        payload = _payload("Do the task.")
+        payload["messages"] = [{"role": "user", "content": SKILL_DESCRIPTION}]
+    else:
+        baseline_card = baseline_dir / "SKILL.md"
+        baseline_card.write_text(
+            f"---\nname: baseline-skill\ndescription: {SKILL_DESCRIPTION}\n---\n",
+            encoding="utf-8",
+        )
+        payload = _payload(_listing("baseline-skill", SKILL_DESCRIPTION, baseline_card))
     capture = make_epoch_dir(
         tmp_path,
         "prompt-copy",
@@ -623,7 +632,7 @@ def test_parse_null_refuses_copied_description_in_provider_prompt(
         request_payload=payload,
     )
     with pytest.raises(
-        NullPromptContaminationError, match="description outside the native skill listing"
+        NullPromptContaminationError, match="description outside its native skill card"
     ):
         parse_epoch(
             _spec(
