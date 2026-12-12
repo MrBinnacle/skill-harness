@@ -4,12 +4,19 @@
 (`src/skill_harness/subject/pi/runner.py`) and the container-boundary fix in
 `launcher.py`. **Generator:** `scripts/mutation_receipt.py --select mr-`.
 **Machine-readable record:** `docs/assurance/pi-driver-wiring-mutation-receipt.json`.
-**Pinned by content, not by commit:** `src/skill_harness/subject/pi/runner.py`
-at `sha256:74e9fefc2ac56316764f9b3627dda7dab0ed8be67eac150c8bd10b0a06b8d645` and
+**Latest generation, 2026-12-12 (UTC).** The runner now refuses a non-success
+runtime status even when Pi exits with code zero (#889). At commit
+`a6fa125`, the generator reran all four existing wiring mutants. The clean
+selections passed, and the same named tests killed all four mutants. This
+run covers those existing obligations. Separate FakePi tests exercise the
+new refusal. No live Pi run was made. The JSON omits the
+host-specific scratch root in its recorded module paths.
+
+**Current content pins:** `src/skill_harness/subject/pi/runner.py` at
+`sha256:4c465eb56403275bbb8454607863091abefed1b2230d4e25e7e7c2bcd5f5bdc3` and
 `src/skill_harness/subject/pi/launcher.py` at
 `sha256:e2c59a26358834052978e07f58ebb66f69dd98105a74f33ed9331e27730bad7e`.
-**Commit at generation:** `67c324e` — informational only; currency is checked
-against the digests above by `tests/test_mutation_receipt.py`.
+`tests/test_mutation_receipt.py` checks these digests, not the generation commit.
 
 **Fourth generation, 2026-10-15.** `67c324e` removed the `validated` keyword
 from `run_paired_evaluation`, so the driver always runs its pre-spend checks
