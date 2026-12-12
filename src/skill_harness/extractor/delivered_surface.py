@@ -85,28 +85,16 @@ class DeliveredListing(BaseModel):
     """Structural reason no listing was extracted, or ``None`` for a listing."""
 
 
-def _parse_listing_cards(
-    listing_text: str,
-) -> list[tuple[str, str]]:
-    """Parse a skill listing into (name, description) pairs.
+def _parse_listing_card(line: str) -> tuple[str, str] | None:
+    if not line.startswith("- "):
+        return None
 
-    Each card starts with ``- name: description`` on a single line.
-    Returns a list of (name, description) tuples in listing order.
-    """
-    cards: list[tuple[str, str]] = []
-    for line in listing_text.splitlines():
-        stripped = line.strip()
-        if not stripped.startswith("- "):
-            continue
-        content = stripped[2:]
-        colon_pos = content.find(": ")
-        if colon_pos < 0:
-            continue
-        name = content[:colon_pos]
-        description = content[colon_pos + 2 :]
-        if name:
-            cards.append((name, description))
-    return cards
+    name, separator, description = line[2:].partition(": ")
+    if not name:
+        return None
+    if separator or len(name.split()) == 1:
+        return name, description
+    return None
 
 
 def extract_delivered_listing(
@@ -131,7 +119,11 @@ def extract_delivered_listing(
     if empty_reason is not None:
         return _empty_listing(subject_cards, empty_reason)
 
-    parsed_cards = _parse_listing_cards(listing_text)
+    parsed_cards = [
+        parsed
+        for line in listing_text.splitlines()
+        if (parsed := _parse_listing_card(line.strip())) is not None
+    ]
 
     if not parsed_cards:
         return _empty_listing(subject_cards, "listing_empty")
@@ -209,8 +201,8 @@ def _listing_block(text_after_header: str) -> str:
     following Claude Code's header are part of the delivered listing. One blank
     line between the header and the first card is skipped, because current
     Claude Code writes exactly one there; a second blank line ends the listing
-    (#690). A ``- name: description`` line after that one blank line is read as
-    a card even when it is unrelated context, because its shape is a card's.
+    (#690). Card lines use ``- name: description`` or a single-token ``- name``.
+    Unrelated bullets with the same shape are indistinguishable here.
     """
     lines = text_after_header.splitlines()
     if not lines:
@@ -221,8 +213,7 @@ def _listing_block(text_after_header: str) -> str:
     if body and not body[0].strip():
         body = body[1:]
     for line in body:
-        stripped = line.strip()
-        if not stripped.startswith("- ") or ": " not in stripped[2:]:
+        if _parse_listing_card(line.strip()) is None:
             break
         listing_lines.append(line)
     return "\n".join(listing_lines)
@@ -241,6 +232,8 @@ def _classify_card(
     for i, (card_name, card_desc) in enumerate(parsed_cards):
         if card_name != name:
             continue
+        if not card_desc:
+            break
 
         if full_description in card_desc:
             return DeliveredCard(

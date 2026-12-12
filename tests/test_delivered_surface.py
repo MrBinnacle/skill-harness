@@ -95,6 +95,35 @@ def test_full_listing_records_listing_text() -> None:
     assert result.empty_reason is None
 
 
+def test_name_only_cards_preserve_listing_order_and_cost() -> None:
+    alpha = "Runs the first check."
+    omega = "Runs the last check."
+    listing = (
+        "The following skills are available for use with the Skill tool:\n\n"
+        f"- alpha: {alpha}\n"
+        "- pstack:swarm\n"
+        "- subject-name-only\n"
+        f"- omega: {omega}\n"
+        "- unrelated task text\n"
+        "- out-of-block: this should not be included"
+    )
+    result = extract_delivered_listing(
+        [_user(listing)], {"subject-name-only": "Coordinates work.", "omega": omega}
+    )
+
+    assert result.non_subject_cards == ("alpha", "pstack:swarm")
+    name_only, described = result.subject_cards
+    assert name_only.status == "dropped"
+    assert name_only.position is None
+    assert name_only.delivered_description_length is None
+    assert name_only.description_tokens is None
+    assert described.status == "visible"
+    assert described.position == 3
+    assert result.listing_description_tokens == count_tokens(alpha) + count_tokens(omega)
+    assert "- pstack:swarm" in result.listing_text
+    assert "out-of-block" not in result.listing_text
+
+
 def test_listing_excludes_task_bullets_before_and_after_the_delivered_block() -> None:
     """Only Claude Code's listing cards contribute positions and token counts."""
     description = "Antidisestablishmentarianism requires careful handling."
