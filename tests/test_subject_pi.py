@@ -18,6 +18,7 @@ import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from xml.sax.saxutils import escape
 
 import pytest
 
@@ -29,6 +30,8 @@ from skill_harness.subject.ingest import (
     write_paired_evidence,
 )
 from skill_harness.subject.pi import (
+    EXPOSURE_REALIZATION_VERSION,
+    EXPOSURE_SURFACE,
     BaselineSkill,
     CaptureIncompleteError,
     EpochSpec,
@@ -45,16 +48,11 @@ from skill_harness.subject.pi import (
     verify_parser_identity,
 )
 from skill_harness.subject.pi.launcher import ParserIdentityMismatchError
+from skill_harness.subject.pi.parser import NullPromptContaminationError
 
 SKILL_DESCRIPTION = "Never run git pull --rebase on a shared branch; merge instead."
 SKILL_BODY = "# Rebase Trap\n\nWhen asked to pull, use git merge.\n"
 SKILL_MD = f"---\nname: rebase-trap\ndescription: {SKILL_DESCRIPTION}\n---\n\n{SKILL_BODY}"
-LISTING = (
-    "The following skills provide specialized instructions.\n\n"
-    "<available_skills>\n  <skill>\n    <name>rebase-trap</name>\n"
-    f"    <description>{SKILL_DESCRIPTION}</description>\n"
-    "    <location>/work/rebase-trap/SKILL.md</location>\n  </skill>\n</available_skills>"
-)
 PROVIDER = "openrouter"
 MODEL = "anthropic/claude-3-haiku"
 SUBJECT = f"{PROVIDER}/{MODEL}"
@@ -113,8 +111,20 @@ def _pin(tmp_path: Path, baseline_dir: Path) -> PiHarnessPin:
 # ---------------------------------------------------------------------------
 
 
-def _payload(*, exposed: bool) -> dict[str, object]:
-    system = LISTING if exposed else "You are an assistant.\nCurrent working directory: /work"
+def _listing(name: str, description: str, location: Path) -> str:
+    entities = {'"': "&quot;", "'": "&apos;"}
+    fields = "\n".join(
+        f"    <{tag}>{escape(value, entities)}</{tag}>"
+        for tag, value in (
+            ("name", name),
+            ("description", description),
+            ("location", str(location)),
+        )
+    )
+    return f"<available_skills>\n  <skill>\n{fields}\n  </skill>\n</available_skills>"
+
+
+def _payload(system: str) -> dict[str, object]:
     return {
         "model": MODEL,
         "system": system,
@@ -252,6 +262,7 @@ def make_epoch_dir(
     roster: list[str] | None = None,
     with_shutdown: bool = True,
     with_requests: bool = True,
+    request_payload: dict[str, object] | None = None,
 ) -> Path:
     capture = root / name
     (capture / "requests").mkdir(parents=True)
@@ -281,12 +292,17 @@ def make_epoch_dir(
     (capture / "session_start.json").write_text(
         json.dumps({"sessionFile": str(session_file), "cwd": str(root), "mode": "print"})
     )
+    system = (
+        _listing("rebase-trap", SKILL_DESCRIPTION, skill_dir / "SKILL.md")
+        if exposed
+        else "You are an assistant.\nCurrent working directory: /work"
+    )
     (capture / "agent_start.json").write_text(
         json.dumps(
             {
                 "model": {"provider": PROVIDER, "id": MODEL},
                 "thinkingLevel": THINKING,
-                "systemPrompt": LISTING if exposed else "no listing",
+                "systemPrompt": system,
                 "systemPromptOptions": {
                     "skills": [
                         {"name": n, "filePath": str(root / n / "SKILL.md")} for n in (roster or [])
@@ -298,7 +314,11 @@ def make_epoch_dir(
     if with_requests:
         (capture / "requests" / "request-001.json").write_text(
             json.dumps(
-                {"t": "2026-09-09T20:07:25Z", "index": 1, "payload": _payload(exposed=exposed)}
+                {
+                    "t": "2026-09-09T20:07:25Z",
+                    "index": 1,
+                    "payload": _payload(system) if request_payload is None else request_payload,
+                }
             )
         )
     events = [
@@ -333,6 +353,7 @@ def _spec(
     pin: PiHarnessPin,
     score: float = 1.0,
     epoch: int = 1,
+    skill_name: str = "rebase-trap",
 ) -> EpochSpec:
     roster = build_roster(
         (baseline_dir,),
@@ -345,7 +366,7 @@ def _spec(
         epoch=epoch,
         scorer_name="command_succeeds",
         score_value=score,
-        skill_name="rebase-trap",
+        skill_name=skill_name,
         skill_dir=skill_dir,
         pin=pin,
         expected_roster=roster,
@@ -474,6 +495,154 @@ def test_parse_full_exposed_not_invoked(
     )
     assert sample.exposed_skill is True
     assert sample.invoked_skill is False
+
+
+@pytest.mark.parametrize("role", ["system", "developer", None])
+def test_parse_exposure_from_escaped_native_card(
+    role: str | None, tmp_path: Path, baseline_dir: Path
+) -> None:
+    name = "dead&predicate"
+    description = 'A predicate that didn\'t fire & contains "value" < 3.'
+    skill_dir = tmp_path / name
+    skill_dir.mkdir()
+    (skill_dir / "SKILL.md").write_text(
+        f"---\nname: {name}\ndescription: {description}\n---\n\n{SKILL_BODY}",
+        encoding="utf-8",
+    )
+    listing = _listing(name, description, skill_dir / "SKILL.md")
+    payload: dict[str, object] = (
+        {"system": [{"type": "text", "text": listing}]}
+        if role is None
+        else {"messages": [{"role": role, "content": listing}]}
+    )
+    capture = make_epoch_dir(
+        tmp_path,
+        "escaped",
+        exposed=False,
+        invoked=False,
+        skill_dir=skill_dir,
+        roster=["baseline-skill", name],
+        request_payload=payload,
+    )
+    sample, report = parse_epoch(
+        _spec(
+            capture,
+            "full",
+            skill_dir=skill_dir,
+            baseline_dir=baseline_dir,
+            pin=_pin(tmp_path, baseline_dir),
+            skill_name=name,
+        )
+    )
+    assert sample.exposed_skill is True
+    assert report.roster_attested == ("baseline-skill", name)
+
+
+@pytest.mark.parametrize("location", ["system prose", "user XML", "wrong name"])
+def test_parse_shared_description_does_not_establish_native_identity(
+    location: str, tmp_path: Path, skill_dir: Path, baseline_dir: Path
+) -> None:
+    treatment_path = skill_dir / "SKILL.md"
+    if location == "system prose":
+        payload = _payload(SKILL_DESCRIPTION)
+    elif location == "user XML":
+        payload = _payload("Do the task.")
+        payload["messages"] = [
+            {"role": "user", "content": _listing("rebase-trap", SKILL_DESCRIPTION, treatment_path)}
+        ]
+    else:
+        payload = _payload(_listing("different-card", SKILL_DESCRIPTION, treatment_path))
+    capture = make_epoch_dir(
+        tmp_path,
+        "wrong-source",
+        exposed=True,
+        invoked=False,
+        skill_dir=skill_dir,
+        roster=["baseline-skill", "rebase-trap"],
+        request_payload=payload,
+    )
+    sample, _ = parse_epoch(
+        _spec(
+            capture,
+            "full",
+            skill_dir=skill_dir,
+            baseline_dir=baseline_dir,
+            pin=_pin(tmp_path, baseline_dir),
+        )
+    )
+    assert sample.exposed_skill is False
+
+
+@pytest.mark.parametrize("bad", ["missing-system", "malformed", "duplicate", "wrong-location"])
+def test_parse_does_not_classify_unknown_capture_as_clean_null(
+    bad: str, tmp_path: Path, skill_dir: Path, baseline_dir: Path
+) -> None:
+    card = _listing("rebase-trap", SKILL_DESCRIPTION, skill_dir / "SKILL.md")
+    payload: dict[str, object]
+    if bad == "missing-system":
+        payload = {"messages": [{"role": "user", "content": "Do the task."}]}
+    elif bad == "malformed":
+        payload = _payload(card.removesuffix("</available_skills>"))
+    elif bad == "duplicate":
+        payload = _payload(card.replace("</available_skills>", card.split("\n", 1)[1]))
+    else:
+        payload = _payload(_listing("rebase-trap", SKILL_DESCRIPTION, baseline_dir / "SKILL.md"))
+    capture = make_epoch_dir(
+        tmp_path,
+        "unknown",
+        exposed=False,
+        invoked=False,
+        skill_dir=skill_dir,
+        roster=["baseline-skill"],
+        request_payload=payload,
+    )
+    with pytest.raises(CaptureIncompleteError, match="provider request"):
+        parse_epoch(
+            _spec(
+                capture,
+                "null",
+                skill_dir=skill_dir,
+                baseline_dir=baseline_dir,
+                pin=_pin(tmp_path, baseline_dir),
+            )
+        )
+
+
+@pytest.mark.parametrize("source", ["user prompt", "another skill card"])
+def test_parse_null_refuses_copied_description(
+    source: str, tmp_path: Path, skill_dir: Path, baseline_dir: Path
+) -> None:
+    if source == "user prompt":
+        payload = _payload("Do the task.")
+        payload["messages"] = [{"role": "user", "content": SKILL_DESCRIPTION}]
+    else:
+        baseline_card = baseline_dir / "SKILL.md"
+        baseline_card.write_text(
+            f"---\nname: baseline-skill\ndescription: {SKILL_DESCRIPTION}\n---\n",
+            encoding="utf-8",
+        )
+        payload = _payload(_listing("baseline-skill", SKILL_DESCRIPTION, baseline_card))
+    capture = make_epoch_dir(
+        tmp_path,
+        "prompt-copy",
+        exposed=False,
+        invoked=False,
+        skill_dir=skill_dir,
+        roster=["baseline-skill"],
+        request_payload=payload,
+    )
+    with pytest.raises(
+        NullPromptContaminationError, match="description outside its native skill card"
+    ):
+        parse_epoch(
+            _spec(
+                capture,
+                "null",
+                skill_dir=skill_dir,
+                baseline_dir=baseline_dir,
+                pin=_pin(tmp_path, baseline_dir),
+            )
+        )
 
 
 def test_parse_slash_skill_expansion_counts_as_invocation(
@@ -710,9 +879,9 @@ def test_seam_exposed_invoked_pair_writes(
     )
     assert config["runner"]["runtime"]["name"] == "pi"
     assert config["runner"]["runtime"]["version"] == "0.85.1"
-    assert config["runner"]["delivery_realization"]["exposure_surface"] == (
-        "before_provider_request.payload.system"
-    )
+    delivery = config["runner"]["delivery_realization"]
+    assert delivery["exposure_surface"] == EXPOSURE_SURFACE
+    assert delivery["exposure_detector_version"] == EXPOSURE_REALIZATION_VERSION
     assert config["runner"]["parser"]["version"]
     assert config["runner"]["environment"]["treatment"]["name"] == "rebase-trap"
 
