@@ -84,6 +84,7 @@ class FakePi:
         full_invoked: bool = True,
         model_changes: int = 1,
         returncode: int = 0,
+        failed_condition: str | None = None,
         container_prefix: tuple[str, ...] = (),
         container_version: str = RUNTIME_VERSION,
         host_version: str = RUNTIME_VERSION,
@@ -100,6 +101,7 @@ class FakePi:
         self.full_invoked = full_invoked
         self.model_changes = model_changes
         self.returncode = returncode
+        self.failed_condition = failed_condition
         self.version_probes: list[list[str]] = []
         self.epoch_launches: list[list[str]] = []
         self.oracle_calls: list[list[str]] = []
@@ -139,6 +141,7 @@ class FakePi:
             invoked=(condition == "full") and self.full_invoked,
             skill_dir=self.skill_dir,
             model_changes=self.model_changes,
+            stop=condition != self.failed_condition,
             roster=(
                 self.roster_names
                 if condition == "full"
@@ -462,6 +465,29 @@ def test_nonzero_epoch_refuses_before_evidence(
         run_paired_evaluation(_spec(tmp_path, skills), conn)
 
     assert conn.execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("condition", ["full", "null"])
+def test_pi_runtime_error_with_zero_exit_refuses_before_evidence(
+    tmp_path: Path,
+    skills: tuple[Path, Path],
+    conn: sqlite3.Connection,
+    monkeypatch: pytest.MonkeyPatch,
+    condition: str,
+) -> None:
+    """The paired driver must honor the capture status even when Pi exits zero."""
+    from skill_harness.subject.pi.runner import EpochExecutionError
+
+    fake = _fake_for(tmp_path, skills, failed_condition=condition)
+    _install(monkeypatch, fake)
+
+    with pytest.raises(EpochExecutionError, match=rf"{condition} epoch 0.*error"):
+        run_paired_evaluation(_spec(tmp_path, skills), conn)
+
+    assert len(fake.epoch_launches) == (1 if condition == "full" else 2)
+    assert conn.execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM oracle_verdicts").fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM samples").fetchone()[0] == 0
 
 
 # ---------------------------------------------------------------------------
