@@ -3730,6 +3730,7 @@ def run_pi_paired(config: Path, execute: bool, evidence_db: Path, runtime_db: Pa
     is assembled.
     """
     from skill_harness.subject.pi.launcher import PiLaunchError
+    from skill_harness.subject.pi.parser import PiParseError
     from skill_harness.subject.pi.roster import PiRosterError
     from skill_harness.subject.pi.runner import (
         PiPairedRunError,
@@ -3780,6 +3781,10 @@ def run_pi_paired(config: Path, execute: bool, evidence_db: Path, runtime_db: Pa
     with StorageContext(evidence_db, runtime_db) as ctx:
         try:
             result = run_paired_evaluation(spec, ctx.evidence_conn)
+        except PiParseError:
+            _console().print("[red]REFUSAL (apparatus)[/]: Pi capture did not parse or attest.")
+            _console().print("[yellow]No evidence was written for this pair.[/]")
+            raise SystemExit(4) from None
         except (PiPairedRunError, PiLaunchError, PiRosterError) as exc:
             _console().print(f"[red]REFUSAL (apparatus)[/]: {exc}")
             _console().print("[yellow]No evidence was written for this pair.[/]")
