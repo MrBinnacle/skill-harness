@@ -72,7 +72,7 @@ __all__ = [
     "parser_identity",
 ]
 
-PI_PARSER_VERSION: str = "0.2.0"
+PI_PARSER_VERSION: str = "0.3.0"
 
 #: Declared exposure observation surface (construct = the registered
 #: v2-description-channel; this string names the Pi realization of it).
@@ -653,8 +653,9 @@ def parse_epoch(spec: EpochSpec) -> tuple[ParsedSample, ParseReport]:
         if e.get("type") == "message" and (e.get("message") or {}).get("role") == "assistant"
     ]
     agent_ended = any(e.get("name") == "agent_end" for e in events)
-    completed = any(m.get("stopReason") == "stop" for m in assistant)
-    status = "success" if (agent_ended and completed) else "error"
+    terminal = assistant[-1] if assistant else {}
+    # An earlier turn can stop successfully before the epoch's last turn fails.
+    status = "success" if agent_ended and terminal.get("stopReason") == "stop" else "error"
 
     exposed = _detect_exposure(payloads[0], spec, cwd=session_cwd)
 
@@ -686,14 +687,12 @@ def parse_epoch(spec: EpochSpec) -> tuple[ParsedSample, ParseReport]:
             have_usd = True
 
     final_text = ""
-    for message in reversed(assistant):
-        if message.get("stopReason") == "stop":
-            final_text = "".join(
-                block.get("text", "")
-                for block in (message.get("content") or ())
-                if isinstance(block, dict) and block.get("type") == "text"
-            )
-            break
+    if status == "success":
+        final_text = "".join(
+            block.get("text", "")
+            for block in (terminal.get("content") or ())
+            if isinstance(block, dict) and block.get("type") == "text"
+        )
 
     subject_model = subjects[0] if subjects else f"{spec.expected_provider}/{spec.expected_model}"
 

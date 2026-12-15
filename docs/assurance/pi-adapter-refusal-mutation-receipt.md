@@ -7,9 +7,11 @@
 **Pinned by content, not by commit:** `src/skill_harness/subject/pi/launcher.py`
 at `sha256:e2c59a26358834052978e07f58ebb66f69dd98105a74f33ed9331e27730bad7e` and
 `src/skill_harness/subject/pi/parser.py` at
-`sha256:d6c1c3e75ecd03f7911c3d235c84dffe98ef19ada40a297c4c71393be405d15e`.
-**Commit at generation:** `6a1079b` — informational only; currency is checked
+`sha256:6c4de4df5f2de3e1d7ef4a880c327fbb3e575a19651bd10514491bd8d8a59446`.
+**Commit at generation:** `1800f47` — informational only; currency is checked
 against the digests above by `tests/test_mutation_receipt.py`.
+
+**Regenerated 2026-12-15.** The parser now refuses a terminal failure even when an earlier assistant turn stopped. Each of the three registered refusal mutants still fails its named test. Separate driver tests cover error and abort after a prior stop.
 
 **Regenerated 2026-12-12.** The registered detectors still killed each named
 mutant against the source at `6a1079b`. Every clean baseline passed first.

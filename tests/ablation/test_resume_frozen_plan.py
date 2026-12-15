@@ -393,7 +393,7 @@ class TestResumeKeepsTheModel:
     def test_cost_backfill_names_the_frozen_model(self, store: _Store) -> None:
         run_id = store.start_and_crash()
 
-        with patch.object(AblationRunner, "_write_cost_ledger"):
+        with patch.object(AblationRunner, "_record_call_cost"):
             result = store.invoke(_SKILL_A, "--resume", run_id)
 
         assert result.exit_code in (0, 2), result.output
