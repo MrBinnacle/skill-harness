@@ -5,15 +5,17 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+import click
 import pytest
 from click.testing import CliRunner, Result
 
-from skill_harness.ablation.runner import AblationRunner, RunConfig
+from skill_harness.ablation.runner import AblationRunner, ResumeRefusedError, RunConfig
 from skill_harness.ablation.subject import SubjectClient
 from skill_harness.cli.main import _execute_ablation_run, cli
 from skill_harness.storage.migrations import open_evidence, open_runtime
 from skill_harness.storage.models import (
     ClauseWrite,
+    RunBudgetWrite,
     RunProgressWrite,
     RunWrite,
     SampleWrite,
@@ -23,6 +25,7 @@ from skill_harness.storage.repositories.evidence.clauses import insert_clause
 from skill_harness.storage.repositories.evidence.runs import insert_run
 from skill_harness.storage.repositories.evidence.samples import insert_sample
 from skill_harness.storage.repositories.evidence.skills import insert_skill
+from skill_harness.storage.repositories.runtime.run_budget import insert_run_budget
 from skill_harness.storage.repositories.runtime.run_progress import insert_run_progress
 from skill_harness.storage.transaction import writer_transaction
 
@@ -83,6 +86,7 @@ class _Store:
         self.runtime = root / "runtime.db"
         self.factory_models: list[str] = []
         self.calls_until_crash: int | None = None
+        self.calls = 0
         ev = open_evidence(self.evidence)
         try:
             with writer_transaction(ev):
@@ -136,6 +140,7 @@ class _Store:
                 if self.calls_until_crash == 0:
                     raise RuntimeError("injected crash")
                 self.calls_until_crash -= 1
+            self.calls += 1
             response = MagicMock()
             response.content = [MagicMock(text="word " * 12)]
             response.model = model
@@ -261,6 +266,21 @@ class _Store:
         rt = open_runtime(self.runtime)
         try:
             with writer_transaction(rt):
+                insert_run_budget(
+                    rt,
+                    RunBudgetWrite(
+                        run_id=run_id,
+                        hard_cap_usd=5.0,
+                        tokens_spent_in=0,
+                        tokens_spent_out=0,
+                        cache_write_in=0,
+                        cache_read_in=0,
+                        usd_spent=0.0,
+                        dry_run=0,
+                        aborted_at=None,
+                        last_updated=_TS,
+                    ),
+                )
                 insert_run_progress(
                     rt,
                     RunProgressWrite(
@@ -302,6 +322,27 @@ class _Store:
     def config(self, run_id: str) -> RunConfig:
         return RunConfig.from_json(
             self.scalar("SELECT config_json FROM runs WHERE run_id = ?", run_id)
+        )
+
+    def runtime_row(self, sql: str, *params: Any) -> tuple[Any, ...] | None:
+        rt = open_runtime(self.runtime)
+        try:
+            row = rt.execute(sql, params).fetchone()
+            return None if row is None else tuple(row)
+        finally:
+            rt.close()
+
+    def spend_state(self, run_id: str) -> tuple[Any, ...]:
+        return (
+            self.calls,
+            self.sample_count(run_id),
+            self.completed_at(run_id),
+            self.runtime_row(
+                "SELECT usd_spent, hard_cap_usd, aborted_at FROM run_budget WHERE run_id = ?",
+                run_id,
+            ),
+            self.runtime_row("SELECT state FROM run_progress WHERE run_id = ?", run_id),
+            self.runtime_row("SELECT COUNT(*) FROM cost_ledger WHERE run_id = ?", run_id),
         )
 
     def _column(self, sql: str, run_id: str) -> set[str]:
@@ -655,3 +696,157 @@ class TestResumeKeepsTheSkill:
         _assert_refused_before_spend(store, result, run_id, "belongs to skill")
         assert store.sample_count(run_id) == before
         assert _CLAUSE_B1 not in store.sampled_clauses(run_id)
+
+
+class TestResumeHoldsTheFrozenCap:
+    def _aborted(self, store: _Store) -> tuple[Path, str]:
+        small = store.write_record(f"{_RAT_ID}-small.md", _record_text(cap="0.01"))
+        result = store.invoke(
+            _SKILL_A, "--subject-model", _CLI_DEFAULT_MODEL, "--max-usd", "0.01", record=small
+        )
+        assert "budget exhausted" in result.output, result.output
+        run_id = store.scalar("SELECT run_id FROM runs")
+        assert store.runtime_row("SELECT state FROM run_progress WHERE run_id = ?", run_id) == (
+            "aborted_budget",
+        )
+        return small, run_id
+
+    def _refused(
+        self, store: _Store, result: Result, run_id: str, before: Any, phrase: str
+    ) -> None:
+        assert result.exit_code == 1, result.output
+        assert phrase in result.output, result.output
+        assert store.spend_state(run_id) == before
+
+    def test_an_edited_record_cannot_raise_an_interrupted_runs_cap(self, store: _Store) -> None:
+        frozen = store.write_record(f"{_RAT_ID}-frozen.md", _record_text())
+        run_id = store.start_and_crash(record=frozen)
+        before = store.spend_state(run_id)
+        frozen.write_text(_record_text(cap="9.00"), encoding="utf-8")
+
+        result = store.invoke(_SKILL_A, "--resume", run_id, "--max-usd", "9.00", record=frozen)
+
+        self._refused(store, result, run_id, before, "hard_cap_usd")
+
+    def test_a_copy_at_another_path_cannot_raise_the_cap(self, store: _Store) -> None:
+        run_id = store.start_and_crash(record=store.write_record(f"{_RAT_ID}-a.md", _record_text()))
+        before = store.spend_state(run_id)
+        copy = store.write_record(f"{_RAT_ID}-b.md", _record_text(cap="9.00"))
+
+        result = store.invoke(_SKILL_A, "--resume", run_id, "--max-usd", "9.00", record=copy)
+
+        self._refused(store, result, run_id, before, "hard_cap_usd")
+
+    def test_an_unchanged_aborted_run_stays_aborted(self, store: _Store) -> None:
+        small, run_id = self._aborted(store)
+        before = store.spend_state(run_id)
+
+        result = store.invoke(_SKILL_A, "--resume", run_id, "--max-usd", "0.01", record=small)
+
+        self._refused(store, result, run_id, before, "aborted_budget")
+
+    def test_raising_the_cap_does_not_revive_an_aborted_run(self, store: _Store) -> None:
+        small, run_id = self._aborted(store)
+        before = store.spend_state(run_id)
+        small.write_text(_record_text(cap="5.00"), encoding="utf-8")
+
+        result = store.invoke(_SKILL_A, "--resume", run_id, "--max-usd", "5.00", record=small)
+
+        self._refused(store, result, run_id, before, "aborted_budget")
+
+    def test_a_run_without_its_budget_row_is_refused(self, store: _Store) -> None:
+        run_id = store.start_and_crash()
+        rt = open_runtime(store.runtime)
+        try:
+            with writer_transaction(rt):
+                rt.execute("DELETE FROM run_budget WHERE run_id = ?", (run_id,))
+        finally:
+            rt.close()
+        before = store.spend_state(run_id)
+
+        result = store.invoke(_SKILL_A, "--resume", run_id)
+
+        self._refused(store, result, run_id, before, "run_budget")
+
+    def test_an_interrupted_run_under_its_frozen_cap_resumes(self, store: _Store) -> None:
+        run_id = store.start_and_crash()
+        calls = store.calls
+
+        result = store.invoke(_SKILL_A, "--resume", run_id)
+
+        assert result.exit_code in (0, 2), result.output
+        assert store.calls > calls
+        assert store.completed_at(run_id) is not None
+        assert store.runtime_row(
+            "SELECT hard_cap_usd FROM run_budget WHERE run_id = ?", run_id
+        ) == (5.0,)
+
+    def test_a_completed_run_is_refused(self, store: _Store) -> None:
+        run_id = store.start_and_crash()
+        assert store.invoke(_SKILL_A, "--resume", run_id).exit_code in (0, 2)
+        before = store.spend_state(run_id)
+
+        result = store.invoke(_SKILL_A, "--resume", run_id)
+
+        self._refused(store, result, run_id, before, "'completed'")
+
+    def test_a_direct_caller_cannot_raise_the_cap(self, store: _Store) -> None:
+        run_id = store.start_and_crash()
+        before = store.spend_state(run_id)
+
+        with (
+            patch("skill_harness.ablation.subject.make_subject_client", store.make_client),
+            pytest.raises(click.ClickException, match="hard_cap_usd"),
+        ):
+            _execute_ablation_run(
+                skill_id=_SKILL_A,
+                clause_id=None,
+                subject_model=_FROZEN_MODEL,
+                user_message="ignored on a resume",
+                max_usd=9.0,
+                resume_run_id=run_id,
+                evidence_db=store.evidence,
+                runtime_db=store.runtime,
+            )
+
+        assert store.spend_state(run_id) == before
+
+    @pytest.mark.parametrize("max_usd", [5.0, 9.0])
+    def test_the_runner_refuses_an_aborted_run_at_any_cap(
+        self, store: _Store, max_usd: float
+    ) -> None:
+        _, run_id = self._aborted(store)
+        before = store.spend_state(run_id)
+
+        with pytest.raises(ResumeRefusedError, match="aborted_budget"):
+            self._resume_directly(store, run_id, max_usd)
+
+        assert store.spend_state(run_id) == before
+
+    def test_the_runner_refuses_a_cap_above_the_frozen_one(self, store: _Store) -> None:
+        run_id = store.start_and_crash()
+        before = store.spend_state(run_id)
+
+        with pytest.raises(ResumeRefusedError, match="hard_cap_usd"):
+            self._resume_directly(store, run_id, 9.0)
+
+        assert store.spend_state(run_id) == before
+
+    def _resume_directly(self, store: _Store, run_id: str, max_usd: float) -> None:
+        from skill_harness.ablation.operator import AblationOperator
+        from skill_harness.ablation.render import ConditionRenderer
+
+        operator = AblationOperator()
+        ev = open_evidence(store.evidence)
+        rt = open_runtime(store.runtime)
+        try:
+            AblationRunner(
+                evidence_conn=ev,
+                runtime_conn=rt,
+                subject_client=store.make_client(_FROZEN_MODEL),
+                operator=operator,
+                renderer=ConditionRenderer(operator=operator),
+            ).resume_ablation(run_id=run_id, clauses=[], user_message="m", max_usd=max_usd)
+        finally:
+            ev.close()
+            rt.close()
