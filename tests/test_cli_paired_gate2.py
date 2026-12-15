@@ -1625,3 +1625,60 @@ def test_invariant_read_refuses_unbound_evidence(
     assert reason in result.output
     assert "Decision:" not in result.output
     assert "Verdict:" not in result.output
+
+
+@pytest.mark.parametrize(
+    ("comp_both_pass", "comp_full_only", "comp_both_fail", "drop_hazard_action", "code"),
+    [
+        (40, 0, -8, False, "COMPLETION_INVALID"),
+        (True, 31, 0, False, "COMPLETION_INVALID"),
+        (32, 0, 0, True, "HAZARD_PATTERN_MISMATCH"),
+    ],
+)
+def test_invariant_read_refuses_malformed_completion_or_unregistered_hazard(
+    tmp_path: Path,
+    evidence: sqlite3.Connection,
+    comp_both_pass: int,
+    comp_full_only: int,
+    comp_both_fail: int,
+    drop_hazard_action: bool,
+    code: str,
+) -> None:
+    hazard = _hazard_block(null_entered=32, null_epochs=32, full_entered=4, full_epochs=32)
+    if drop_hazard_action:
+        del hazard["pattern"]
+    else:
+        hazard["pattern"] = _N424_HAZARD_PATTERN
+    _seed_run_424(
+        evidence,
+        "run-malformed",
+        full_only=20,
+        both_fail=12,
+        comp_both_pass=comp_both_pass,
+        comp_full_only=comp_full_only,
+        comp_both_fail=comp_both_fail,
+        hazard=hazard,
+    )
+    rat = tmp_path / "RAT-0001-test.md"
+    _write_rat_424(rat)
+    if drop_hazard_action:
+        text = (
+            rat.read_text(encoding="utf-8")
+            .replace(f"hazard_action: {_N424_HAZARD_PATTERN}\n", "")
+            .replace(f"hazard_floor: {_N424_HAZARD_FLOOR}\n", "")
+        )
+        rat.write_text(text, encoding="utf-8")
+
+    result = _invoke(
+        "run",
+        "evaluate-paired",
+        "run-malformed",
+        str(rat),
+        "trap-discipline",
+        "--evidence-db",
+        str(tmp_path / "evidence.db"),
+    )
+
+    assert result.exit_code == 1, result.output
+    assert code in result.output
+    assert "Verdict:" not in result.output
