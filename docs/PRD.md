@@ -861,11 +861,11 @@ Per-track migration number ranges:
 * `0400_freeze_provenance.sql` — extends `frozen_cases` with `verdict_id` FK, `run_id` FK, `axis`, unique-index on `(clause_id, axis, failing_input_sha256)`, and BEFORE INSERT trigger refusing rows whose joined `runs.completed_at IS NULL`
 * `0401_stale_frozen_view.sql` — creates `current_metric_versions` VIEW and `frozen_cases_with_currency` VIEW (per §15.1 "current metric_version" derivation)
 
-**Durability asymmetry:** `evidence.db` opens with `PRAGMA synchronous = FULL` (audit-trail invariant). `runtime.db` opens with `PRAGMA synchronous = NORMAL` (in-flight state, tolerant of replay-on-restart).
+**Durability asymmetry:** `evidence.db` opens with `PRAGMA synchronous = FULL` (audit-trail invariant). `runtime.db` opens with `PRAGMA synchronous = NORMAL` (in-flight state, tolerant of replay-on-restart). *Superseded 2026-12-15 by [ADR 0003](adr/0003-durable-runtime-writes.md): `runtime.db` holds financial records that no evidence row can replay, so both databases open at `FULL`.*
 
 **Single-writer mechanism (v0.1):** SQLite `BEGIN IMMEDIATE` + 5-second `busy_timeout`. No in-process `queue.Queue` or writer thread. Application discipline: writes from a single thread per DB connection. Subprocess workers deferred to v0.2 (D11).
 
-**Dual-DB write ordering:** writes spanning both DBs use `storage/dual_write.py::write_<op>_with_<companion>`. Sequence: `BEGIN IMMEDIATE` on evidence → INSERT evidence → COMMIT evidence → `BEGIN IMMEDIATE` on runtime → INSERT runtime → COMMIT runtime. On runtime COMMIT failure, log structured `dual_write_partial` event; the gap is reconciler-eligible (do NOT auto-insert phantom runtime row). **`ATTACH DATABASE` is forbidden in production code paths** (defeats A22 FULL/NORMAL split); read-only ATTACH allowed in future `skill audit` (D7).
+**Dual-DB write ordering:** writes spanning both DBs use `storage/dual_write.py::write_<op>_with_<companion>`. Sequence: `BEGIN IMMEDIATE` on evidence → INSERT evidence → COMMIT evidence → `BEGIN IMMEDIATE` on runtime → INSERT runtime → COMMIT runtime. On runtime COMMIT failure, log structured `dual_write_partial` event; the gap is reconciler-eligible (do NOT auto-insert phantom runtime row). **`ATTACH DATABASE` is forbidden in production code paths** (an attached database takes the connection's settings, defeating the per-database open discipline); read-only ATTACH allowed in future `skill audit` (D7).
 
 **Cost re-derivable from evidence:** per-call token + USD cost columns written onto evidence rows inside the evidence transaction. `cost_ledger` becomes a projection; reconciler back-fills runs whose sums disagree (cost written from actual response `usage`, never from projection).
 

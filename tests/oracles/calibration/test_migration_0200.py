@@ -29,7 +29,7 @@ def _open_evidence_with_migrations(tmp_path: Path) -> sqlite3.Connection:
         open_db,
     )
 
-    conn = open_db(str(tmp_path / "evidence.db"), synchronous="FULL")
+    conn = open_db(str(tmp_path / "evidence.db"))
     migrations = discover(EVIDENCE_MIGRATIONS_DIR)
     apply_pending(conn, migrations)
     return conn

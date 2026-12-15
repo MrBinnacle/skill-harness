@@ -559,21 +559,14 @@ def apply_pending(conn: sqlite3.Connection, migrations: list[Migration]) -> list
     return newly
 
 
-_VALID_SYNCHRONOUS = frozenset({"NORMAL", "FULL"})
-
-
-def open_db(
-    path: str | Path,
-    *,
-    synchronous: str = "NORMAL",
-    _uri: bool = False,
-) -> sqlite3.Connection:
+def open_db(path: str | Path, *, _uri: bool = False) -> sqlite3.Connection:
     """Open a SQLite connection with the harness's standard pragmas.
 
-    ``synchronous`` is the load-bearing knob: ``FULL`` is required for the
-    append-only evidence DB (RELIABILITY-F5; never lose committed audit data
-    on power loss); ``NORMAL`` is the right default for runtime state, which
-    can be re-derived from evidence after a crash.
+    Every connection commits at ``synchronous = FULL`` (ADR 0003). In WAL mode
+    FULL syncs the WAL at each commit, so a committed transaction survives power
+    loss as far as the OS flush reaches stable storage; NORMAL survives only a
+    process crash. The setting is per connection and SQLite refuses to change it
+    inside a transaction, so it is fixed here rather than offered as a knob.
 
     journal_mode=WAL is set OUTSIDE of any transaction — it is a persistent
     PRAGMA, so this matters on first open of the file.
@@ -584,16 +577,10 @@ def open_db(
     NOT use this flag directly; it exists solely to let the council-sanctioned
     read-only helper reuse the pragma/FK discipline of this function.
     """
-    # synchronous is interpolated into a PRAGMA; validate against an allowlist
-    # so a typo can't enable e.g. OFF and silently degrade durability.
-    if synchronous not in _VALID_SYNCHRONOUS:
-        raise ValueError(
-            f"synchronous must be one of {sorted(_VALID_SYNCHRONOUS)}, got {synchronous!r}"
-        )
     conn = sqlite3.connect(str(path), isolation_level=None, uri=_uri)  # autocommit
     conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA foreign_keys = ON")
-    conn.execute(f"PRAGMA synchronous = {synchronous}")
+    conn.execute("PRAGMA synchronous = FULL")
     conn.execute("PRAGMA busy_timeout = 5000")
     return conn
 
@@ -605,7 +592,7 @@ def open_evidence(path: str | Path) -> sqlite3.Connection:
             f"no evidence migrations discovered at {EVIDENCE_MIGRATIONS_DIR}; "
             "the append-only DB cannot be opened without its schema + triggers"
         )
-    conn = open_db(path, synchronous="FULL")
+    conn = open_db(path)
     try:
         apply_pending(conn, migrations)
     except BaseException:
@@ -618,7 +605,7 @@ def open_runtime(path: str | Path) -> sqlite3.Connection:
     migrations = discover(RUNTIME_MIGRATIONS_DIR)
     if not migrations:
         raise BootstrapError(f"no runtime migrations discovered at {RUNTIME_MIGRATIONS_DIR}")
-    conn = open_db(path, synchronous="NORMAL")
+    conn = open_db(path)
     try:
         apply_pending(conn, migrations)
     except BaseException:
@@ -653,7 +640,7 @@ def open_evidence_readonly(path: str | Path) -> sqlite3.Connection:
     # Build SQLite URI for read-only access. mode=ro (NOT immutable=1) — correct for a
     # possibly-concurrent WAL DB where a concurrent --execute may be writing.
     uri = f"file:{resolved.as_posix()}?mode=ro"
-    conn = open_db(uri, synchronous="NORMAL", _uri=True)
+    conn = open_db(uri, _uri=True)
     # Defence-in-depth: PRAGMA query_only prevents any write even if caller makes mistake.
     conn.execute("PRAGMA query_only = ON")
     return conn

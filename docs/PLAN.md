@@ -75,7 +75,7 @@ Sequential or single-PR; touches storage only. ~150 LOC + 2 new migrations + 3 n
 - **A19** — `open_evidence` / `open_runtime` raise `BootstrapError` when `discover()` returns `[]`. Add smoke test `test_open_evidence_raises_on_no_migrations` that uses a tmp dir without migrations and asserts the raise (replacing/supplementing the current inverted-assertion test).
 - **A20** — new migration `migrations/evidence/0002_runs_trigger_split.sql`: DROP `runs_completed_at_once`, CREATE two named-column triggers (`runs_completed_at_set_once` + `runs_immutable_columns`). Add smoke test that an UPDATE of a non-frozen-non-completed_at column after completion succeeds (currently no such column exists, so test is parametric on the SQL primitive `BEFORE UPDATE OF`).
 - **A21** — new migration `migrations/runtime/0002_schema_migrations_triggers.sql`: add BEFORE UPDATE + BEFORE DELETE triggers on `runtime.schema_migrations`. Add smoke test mirroring `test_evidence_append_only_skills`.
-- **A22** — split `open_db()` to accept a pragma-set parameter OR per-DB helpers. `evidence` uses `PRAGMA synchronous = FULL`; `runtime` keeps `NORMAL`. Add smoke test asserting `PRAGMA synchronous` value per connection.
+- **A22** — split `open_db()` to accept a pragma-set parameter OR per-DB helpers. `evidence` uses `PRAGMA synchronous = FULL`; `runtime` keeps `NORMAL`. Add smoke test asserting `PRAGMA synchronous` value per connection. *Superseded 2026-12-15 by [ADR 0003](adr/0003-durable-runtime-writes.md): every connection, runtime included, opens at `FULL`, and `open_db()` no longer takes the parameter.*
 
 **Gate**: `pytest -q` green (all new + existing tests); `mypy --strict` clean; `ruff check` clean. Ai-slop-sentinel review at the change boundary.
 
