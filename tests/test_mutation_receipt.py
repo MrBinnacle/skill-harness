@@ -280,18 +280,80 @@ def test_prose_companion_names_the_digest_its_receipt_attests(
     )
 
 
-def test_recorded_module_file_uses_the_placeholder_root_inside_the_tree(
-    tmp_path: Path,
-) -> None:
+def test_recorded_path_replaces_every_host_root_with_a_placeholder(tmp_path: Path) -> None:
     tree = tmp_path / "M-1"
-    inside = tree / "src" / "skill_harness" / "cli" / "main.py"
-    outside = tmp_path / "elsewhere" / "main.py"
+    rel = "src/skill_harness/cli/main.py"
 
-    assert (
-        MODULE._recorded_module_file(str(inside), tree)
-        == "<temporary worktree root>/M-1/src/skill_harness/cli/main.py"
+    assert MODULE.recorded_path(str(tree / rel), tree) == f"<temporary worktree root>/M-1/{rel}"
+    assert MODULE.recorded_path(str(MODULE.REPO / rel), tree) == f"<repository root>/{rel}"
+    assert MODULE.recorded_path(str(Path.home() / "elsewhere" / "main.py"), tree) == (
+        "<home>/elsewhere/main.py"
     )
-    assert MODULE._recorded_module_file(str(outside), tree) == str(outside)
+
+
+def _strings(value: object) -> list[str]:
+    if isinstance(value, dict):
+        return [s for item in value.values() for s in _strings(item)]
+    if isinstance(value, list):
+        return [s for item in value for s in _strings(item)]
+    return [value] if isinstance(value, str) else []
+
+
+def _escape_mutant() -> Any:
+    return MODULE.Mutant(
+        "M-T",
+        "obligation",
+        "description",
+        "pkg/mod.py",
+        "pkg.mod",
+        "VALUE = 1",
+        "VALUE = 2",
+        ("tests/test_mod.py",),
+    )
+
+
+@pytest.mark.parametrize("escape", ["repository", "home"])
+def test_a_run_outside_its_worktree_still_fails_and_records_no_host_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, escape: str
+) -> None:
+    """#945: the escape verdict survives, and the receipt it writes names no host root.
+
+    The module resolves outside the mutant's worktree, into the main clone or
+    elsewhere under the home directory. The case must stay INVALID_ISOLATION and
+    the run must exit non-zero, while every string written to the receipt is free
+    of the repository, home and temporary roots.
+    """
+    mutant = _escape_mutant()
+    tree = tmp_path / "work" / mutant.mutant_id
+    (tree / "pkg").mkdir(parents=True)
+    (tree / mutant.target).write_text("VALUE = 1\n", encoding="utf-8")
+    escaped = {"repository": MODULE.REPO, "home": Path.home() / "elsewhere"}[escape]
+
+    def fake_run(argv: list[str], **_: Any) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.CompletedProcess(argv, 0, b"", b"")
+
+    monkeypatch.setattr(MODULE.subprocess, "run", fake_run)
+    monkeypatch.setattr(MODULE, "_git", lambda *a, **k: "" if a[0] == "status" else "0" * 40)
+    monkeypatch.setattr(MODULE, "_module_file", lambda root, module: str(escaped / mutant.target))
+    monkeypatch.setattr(MODULE, "_run_pytest", lambda root, sel: (0, "1 passed"))
+    result = MODULE.run_case(mutant, "0" * 40, tree.parent)
+    assert result.verdict == "INVALID_ISOLATION"
+
+    monkeypatch.setattr(MODULE, "MUTANTS", (mutant,))
+    monkeypatch.setattr(MODULE, "run_case", lambda m, c, w: result)
+    monkeypatch.setattr(MODULE, "_digest", lambda path: "0" * 64)
+    out = tmp_path / "receipt.json"
+
+    assert MODULE.main(["--out", str(out)]) == 1
+    receipt = json.loads(out.read_text(encoding="utf-8"))
+    assert receipt["cases"][0]["verdict"] == "INVALID_ISOLATION"
+    leaked = [
+        s
+        for s in _strings(receipt)
+        for root in (MODULE.REPO, Path.home(), tmp_path)
+        if str(root) in s
+    ]
+    assert len(leaked) == 0, "the receipt records a host root"
 
 
 def test_run_case_records_module_file_without_the_temporary_root(
