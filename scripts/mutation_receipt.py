@@ -1524,18 +1524,26 @@ def _module_file(root: Path, module: str) -> str:
     return proc.stdout.decode("utf-8", "replace").strip()
 
 
-def _recorded_module_file(module_file: str, tree: Path) -> str:
-    """The path to store, with the temporary root replaced so regeneration is byte-stable.
+def recorded_path(path: str, tree: Path) -> str:
+    """The path to store in a receipt, with each host root replaced by a placeholder.
 
-    The isolation check reads the absolute path. The receipt keeps the mutant's
-    directory and the path inside it, in the form earlier receipts were
-    normalized to by hand. A path outside the tree is stored unchanged, because
-    that is the evidence an INVALID_ISOLATION verdict rests on.
+    The isolation check reads the absolute path. The receipt stores where the
+    path resolved relative to the temporary worktree root, the repository or the
+    home directory, tried in that order because the first two usually sit under
+    the third. Regeneration is then byte-stable, an INVALID_ISOLATION case still
+    shows where its module escaped to, and no receipt publishes the host's
+    account path (#945).
     """
-    path = Path(module_file)
-    if not path.is_relative_to(tree):
-        return module_file
-    return "<temporary worktree root>/" + path.relative_to(tree.parent).as_posix()
+    resolved = Path(path)
+    roots = (
+        (tree.parent, "<temporary worktree root>"),
+        (REPO, "<repository root>"),
+        (Path.home(), "<home>"),
+    )
+    for root, placeholder in roots:
+        if resolved.is_relative_to(root):
+            return f"{placeholder}/{resolved.relative_to(root).as_posix()}"
+    return path
 
 
 def _collected(output: str) -> int:
@@ -1576,7 +1584,7 @@ def run_case(mutant: Mutant, commit: str, workroot: Path) -> CaseResult:
         code, out = _run_pytest(tree, mutant.selection)
         result.clean = {
             "worktree_head": head,
-            "module_file": _recorded_module_file(clean_module, tree),
+            "module_file": recorded_path(clean_module, tree),
             "source_digest": clean_digest,
             "exit_code": code,
             "tests_collected": _collected(out),
@@ -1585,7 +1593,8 @@ def run_case(mutant: Mutant, commit: str, workroot: Path) -> CaseResult:
         if not clean_module.startswith(str(tree)):
             result.verdict = "INVALID_ISOLATION"
             result.notes.append(
-                f"module resolved to {clean_module!r}, outside the worktree {str(tree)!r}; "
+                f"module resolved to {recorded_path(clean_module, tree)!r}, outside the"
+                f" worktree {recorded_path(str(tree), tree)!r}; "
                 "the case would have tested another tree's code"
             )
             return result
@@ -1615,7 +1624,7 @@ def run_case(mutant: Mutant, commit: str, workroot: Path) -> CaseResult:
         failed = re.findall(r"^FAILED (\S+)", out, re.M)
         result.mutant = {
             "worktree_head": head,
-            "module_file": _recorded_module_file(_module_file(tree, mutant.module), tree),
+            "module_file": recorded_path(_module_file(tree, mutant.module), tree),
             "source_digest": mutant_digest,
             "digests_differ": mutant_digest != clean_digest,
             "compiles": compiles.returncode == 0,
