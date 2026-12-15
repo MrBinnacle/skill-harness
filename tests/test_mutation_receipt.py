@@ -278,3 +278,17 @@ def test_prose_companion_names_the_digest_its_receipt_attests(
         f" was not, so the document a reader trusts describes a tree that no longer"
         f" exists. Update the prose to match {receipt_path.name}."
     )
+
+
+def test_recorded_module_file_is_relative_inside_the_tree_and_kept_outside(
+    tmp_path: Path,
+) -> None:
+    tree = tmp_path / "M-1"
+    inside = tree / "src" / "skill_harness" / "cli" / "main.py"
+    outside = tmp_path / "elsewhere" / "main.py"
+
+    assert (
+        MODULE._recorded_module_file(str(inside), tree)
+        == "<worktree>/src/skill_harness/cli/main.py"
+    )
+    assert MODULE._recorded_module_file(str(outside), tree) == str(outside)
