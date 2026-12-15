@@ -608,13 +608,147 @@ def test_parse_does_not_classify_unknown_capture_as_clean_null(
         )
 
 
-@pytest.mark.parametrize("source", ["user prompt", "another skill card"])
+def _malformed_payload(case: str, skill_dir: Path, baseline_dir: Path) -> dict[str, object]:
+    card = _listing("rebase-trap", SKILL_DESCRIPTION, skill_dir / "SKILL.md")
+    user = {"role": "user", "content": "Do the task."}
+    if case == "two listings":
+        baseline = _listing("baseline-skill", "A baseline member.", baseline_dir / "SKILL.md")
+        return {
+            "system": [{"type": "text", "text": t} for t in (baseline, card)],
+            "messages": [user],
+        }
+    if case == "unreadable system part":
+        return {
+            "system": [{"type": "text", "text": "You are an assistant."}, {"type": "image"}],
+            "messages": [user],
+        }
+    if case == "system without text blocks":
+        developer = {"role": "developer", "content": "You are an assistant."}
+        return {"system": [], "messages": [developer, user]}
+    if case == "messages not a list":
+        return {"system": "You are an assistant.", "messages": {}}
+    if case == "message without role":
+        return {"system": "You are an assistant.", "messages": [{"role": 7, "content": "x"}]}
+    if case == "empty field":
+        return _payload(_listing("baseline-skill", " ", baseline_dir / "SKILL.md"))
+    edits = {
+        "listing attribute": [("<available_skills>", '<available_skills id="1">')],
+        "listing stray text": [("<available_skills>", "<available_skills>stray")],
+        "card tag": [("<skill>", "<card>"), ("</skill>", "</card>")],
+        "card attribute": [("<skill>", '<skill id="1">')],
+        "field order": [("description>", "@>"), ("location>", "description>"), ("@>", "location>")],
+    }[case]
+    for old, new in edits:
+        card = card.replace(old, new)
+    return _payload(card)
+
+
+@pytest.mark.parametrize(
+    ("case", "refusal"),
+    [
+        ("two listings", "ambiguous skill listing"),
+        ("listing attribute", "malformed skill listing"),
+        ("listing stray text", "malformed skill listing"),
+        ("card tag", "malformed skill card"),
+        ("field order", "malformed skill card"),
+        ("card attribute", "malformed skill card"),
+        ("empty field", "ambiguous skill card"),
+        ("unreadable system part", "unreadable system text"),
+        ("system without text blocks", "unreadable system text"),
+        ("messages not a list", "unreadable messages"),
+        ("message without role", "message without a role"),
+    ],
+)
+def test_parse_refuses_malformed_listing_or_request(
+    case: str, refusal: str, tmp_path: Path, skill_dir: Path, baseline_dir: Path
+) -> None:
+    capture = make_epoch_dir(
+        tmp_path,
+        "malformed",
+        exposed=False,
+        invoked=False,
+        skill_dir=skill_dir,
+        roster=["baseline-skill"],
+        request_payload=_malformed_payload(case, skill_dir, baseline_dir),
+    )
+    with pytest.raises(CaptureIncompleteError, match=refusal):
+        parse_epoch(
+            _spec(
+                capture,
+                "null",
+                skill_dir=skill_dir,
+                baseline_dir=baseline_dir,
+                pin=_pin(tmp_path, baseline_dir),
+            )
+        )
+
+
+@pytest.mark.parametrize(
+    ("card", "location"),
+    [
+        ("other description", "absolute"),
+        ("relative location", "relative"),
+    ],
+)
+def test_parse_full_refuses_treatment_card_that_differs(
+    card: str, location: str, tmp_path: Path, skill_dir: Path, baseline_dir: Path
+) -> None:
+    description = "A different description." if card == "other description" else SKILL_DESCRIPTION
+    path = skill_dir / "SKILL.md" if location == "absolute" else Path("rebase-trap/SKILL.md")
+    capture = make_epoch_dir(
+        tmp_path,
+        "differs",
+        exposed=False,
+        invoked=False,
+        skill_dir=skill_dir,
+        roster=["baseline-skill", "rebase-trap"],
+        request_payload=_payload(_listing("rebase-trap", description, path)),
+    )
+    with pytest.raises(CaptureIncompleteError, match="description or location differs"):
+        parse_epoch(
+            _spec(
+                capture,
+                "full",
+                skill_dir=skill_dir,
+                baseline_dir=baseline_dir,
+                pin=_pin(tmp_path, baseline_dir),
+            )
+        )
+
+
+def test_parse_refuses_treatment_without_description(
+    tmp_path: Path, skill_dir: Path, baseline_dir: Path
+) -> None:
+    (skill_dir / "SKILL.md").write_text("---\nname: rebase-trap\n---\n\nbody\n", encoding="utf-8")
+    capture = make_epoch_dir(
+        tmp_path,
+        "no-description",
+        exposed=False,
+        invoked=False,
+        skill_dir=skill_dir,
+        roster=["baseline-skill"],
+    )
+    with pytest.raises(CaptureIncompleteError, match="no readable description"):
+        parse_epoch(
+            _spec(
+                capture,
+                "null",
+                skill_dir=skill_dir,
+                baseline_dir=baseline_dir,
+                pin=_pin(tmp_path, baseline_dir),
+            )
+        )
+
+
+@pytest.mark.parametrize("source", ["user prompt", "system prose", "another skill card"])
 def test_parse_null_refuses_copied_description(
     source: str, tmp_path: Path, skill_dir: Path, baseline_dir: Path
 ) -> None:
     if source == "user prompt":
         payload = _payload("Do the task.")
         payload["messages"] = [{"role": "user", "content": SKILL_DESCRIPTION}]
+    elif source == "system prose":
+        payload = _payload(f"You are an assistant.\n{SKILL_DESCRIPTION}")
     else:
         baseline_card = baseline_dir / "SKILL.md"
         baseline_card.write_text(
