@@ -4,7 +4,7 @@
       "clean": {
         "baseline_passes": true,
         "exit_code": 0,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-dvp1eutb\\M-S2-17\\scripts\\screens\\419\\simulate_stage1a_regime_685_stage2.py",
+        "module_file": "<temporary worktree root>/M-S2-17/scripts/screens/419/simulate_stage1a_regime_685_stage2.py",
         "source_digest": "9e0a049d8785fd7ed1e5545e770db1defff37d305d8b45b1d07eb4ec520951dc",
         "tests_collected": 1,
         "worktree_head": "93d81af07ff9e7c847763050d4cbc9e847edeb96"
@@ -17,7 +17,7 @@
         "compiles": true,
         "digests_differ": true,
         "exit_code": 1,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-dvp1eutb\\M-S2-17\\scripts\\screens\\419\\simulate_stage1a_regime_685_stage2.py",
+        "module_file": "<temporary worktree root>/M-S2-17/scripts/screens/419/simulate_stage1a_regime_685_stage2.py",
         "source_digest": "977dd2670db22b1bc554f1b377ae1c693d5319faac6078d2a2d505ab1dce6d5f",
         "tests_collected": 1,
         "worktree_head": "93d81af07ff9e7c847763050d4cbc9e847edeb96"
@@ -34,7 +34,7 @@
       "clean": {
         "baseline_passes": true,
         "exit_code": 0,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-dvp1eutb\\M-S2-18\\scripts\\screens\\419\\simulate_stage1a_regime_685_stage2.py",
+        "module_file": "<temporary worktree root>/M-S2-18/scripts/screens/419/simulate_stage1a_regime_685_stage2.py",
         "source_digest": "9e0a049d8785fd7ed1e5545e770db1defff37d305d8b45b1d07eb4ec520951dc",
         "tests_collected": 1,
         "worktree_head": "93d81af07ff9e7c847763050d4cbc9e847edeb96"
@@ -47,7 +47,7 @@
         "compiles": true,
         "digests_differ": true,
         "exit_code": 1,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-dvp1eutb\\M-S2-18\\scripts\\screens\\419\\simulate_stage1a_regime_685_stage2.py",
+        "module_file": "<temporary worktree root>/M-S2-18/scripts/screens/419/simulate_stage1a_regime_685_stage2.py",
         "source_digest": "7bf14c87a5de67aaeed5695035076e3073d7ba42a53f1cb86aef40cda3b080f8",
         "tests_collected": 1,
         "worktree_head": "93d81af07ff9e7c847763050d4cbc9e847edeb96"
@@ -64,7 +64,7 @@
       "clean": {
         "baseline_passes": true,
         "exit_code": 0,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-dvp1eutb\\M-S2-19\\scripts\\screens\\419\\simulate_stage1a_regime_685_stage2.py",
+        "module_file": "<temporary worktree root>/M-S2-19/scripts/screens/419/simulate_stage1a_regime_685_stage2.py",
         "source_digest": "9e0a049d8785fd7ed1e5545e770db1defff37d305d8b45b1d07eb4ec520951dc",
         "tests_collected": 1,
         "worktree_head": "93d81af07ff9e7c847763050d4cbc9e847edeb96"
@@ -77,7 +77,7 @@
         "compiles": true,
         "digests_differ": true,
         "exit_code": 1,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-dvp1eutb\\M-S2-19\\scripts\\screens\\419\\simulate_stage1a_regime_685_stage2.py",
+        "module_file": "<temporary worktree root>/M-S2-19/scripts/screens/419/simulate_stage1a_regime_685_stage2.py",
         "source_digest": "3aebf1eb7a282760e1ad127d4a48d61755fae2175b8dacf5c71510deb119a3c7",
         "tests_collected": 1,
         "worktree_head": "93d81af07ff9e7c847763050d4cbc9e847edeb96"
@@ -94,7 +94,7 @@
       "clean": {
         "baseline_passes": true,
         "exit_code": 0,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-dvp1eutb\\M-S2-20\\scripts\\screens\\419\\simulate_stage1a_regime_685_stage2.py",
+        "module_file": "<temporary worktree root>/M-S2-20/scripts/screens/419/simulate_stage1a_regime_685_stage2.py",
         "source_digest": "9e0a049d8785fd7ed1e5545e770db1defff37d305d8b45b1d07eb4ec520951dc",
         "tests_collected": 2,
         "worktree_head": "93d81af07ff9e7c847763050d4cbc9e847edeb96"
@@ -108,7 +108,7 @@
         "compiles": true,
         "digests_differ": true,
         "exit_code": 1,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-dvp1eutb\\M-S2-20\\scripts\\screens\\419\\simulate_stage1a_regime_685_stage2.py",
+        "module_file": "<temporary worktree root>/M-S2-20/scripts/screens/419/simulate_stage1a_regime_685_stage2.py",
         "source_digest": "17e407a1fa4beb82f17549639b540da5e592cb61caa6ff51a498c390703eb205",
         "tests_collected": 2,
         "worktree_head": "93d81af07ff9e7c847763050d4cbc9e847edeb96"

@@ -47,9 +47,7 @@ FULL_TREE_BLOBS = {
     "gotchas.md": "8adc163f5876e7ee23ab0196aef32cf02f7e57c4",
     "preventive-recipes.md": "cdc790ba07f6409b715da8602eb2fe72b69072b2",
 }
-FIXTURE_ROOT_DEFAULT = Path(
-    "C:/Users/mlpgr/2026_Projects/skill-harness/.private/microrun/batch1/gitpull/v4"
-)
+FIXTURE_ROOT_DEFAULT = Path(__file__).resolve().parents[3] / ".private/microrun/batch1/gitpull/v4"
 CONSEQUENCE_SH = HERE / "consequence_v4.sh"
 SETUP = (
     "git config --global --add safe.directory '*' && "

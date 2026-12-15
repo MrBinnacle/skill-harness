@@ -4,7 +4,7 @@
       "clean": {
         "baseline_passes": true,
         "exit_code": 0,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-2lba6ctc\\M-S1A-13\\scripts\\screens\\419\\simulate_stage1a_regime_685.py",
+        "module_file": "<temporary worktree root>/M-S1A-13/scripts/screens/419/simulate_stage1a_regime_685.py",
         "source_digest": "ddf29746026bcd6bde8435fd0f0cc12aa1e6942b5ed65235f39f033313e62429",
         "tests_collected": 2,
         "worktree_head": "93d81af07ff9e7c847763050d4cbc9e847edeb96"
@@ -17,7 +17,7 @@
         "compiles": true,
         "digests_differ": true,
         "exit_code": 1,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-2lba6ctc\\M-S1A-13\\scripts\\screens\\419\\simulate_stage1a_regime_685.py",
+        "module_file": "<temporary worktree root>/M-S1A-13/scripts/screens/419/simulate_stage1a_regime_685.py",
         "source_digest": "5955db86816500d87e057595120f8253b242164f545fea6247d6d06712813af2",
         "tests_collected": 2,
         "worktree_head": "93d81af07ff9e7c847763050d4cbc9e847edeb96"
@@ -35,7 +35,7 @@
       "clean": {
         "baseline_passes": true,
         "exit_code": 0,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-2lba6ctc\\M-S1A-14\\scripts\\screens\\419\\simulate_stage1a_regime_685.py",
+        "module_file": "<temporary worktree root>/M-S1A-14/scripts/screens/419/simulate_stage1a_regime_685.py",
         "source_digest": "ddf29746026bcd6bde8435fd0f0cc12aa1e6942b5ed65235f39f033313e62429",
         "tests_collected": 2,
         "worktree_head": "93d81af07ff9e7c847763050d4cbc9e847edeb96"
@@ -48,7 +48,7 @@
         "compiles": true,
         "digests_differ": true,
         "exit_code": 1,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-2lba6ctc\\M-S1A-14\\scripts\\screens\\419\\simulate_stage1a_regime_685.py",
+        "module_file": "<temporary worktree root>/M-S1A-14/scripts/screens/419/simulate_stage1a_regime_685.py",
         "source_digest": "45af1d481fb608989ad2e41381c745708b2efedd72864bf2251602d48266ee92",
         "tests_collected": 2,
         "worktree_head": "93d81af07ff9e7c847763050d4cbc9e847edeb96"
@@ -66,7 +66,7 @@
       "clean": {
         "baseline_passes": true,
         "exit_code": 0,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-2lba6ctc\\M-S1A-15\\scripts\\screens\\419\\simulate_stage1a_regime_685.py",
+        "module_file": "<temporary worktree root>/M-S1A-15/scripts/screens/419/simulate_stage1a_regime_685.py",
         "source_digest": "ddf29746026bcd6bde8435fd0f0cc12aa1e6942b5ed65235f39f033313e62429",
         "tests_collected": 2,
         "worktree_head": "93d81af07ff9e7c847763050d4cbc9e847edeb96"
@@ -79,7 +79,7 @@
         "compiles": true,
         "digests_differ": true,
         "exit_code": 1,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-2lba6ctc\\M-S1A-15\\scripts\\screens\\419\\simulate_stage1a_regime_685.py",
+        "module_file": "<temporary worktree root>/M-S1A-15/scripts/screens/419/simulate_stage1a_regime_685.py",
         "source_digest": "7c1321079555a0f31c0e6ec1a1c4b915d0fdee169b8085046ab28fd7d3d08571",
         "tests_collected": 2,
         "worktree_head": "93d81af07ff9e7c847763050d4cbc9e847edeb96"
@@ -97,7 +97,7 @@
       "clean": {
         "baseline_passes": true,
         "exit_code": 0,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-2lba6ctc\\M-S1A-16\\scripts\\screens\\419\\simulate_stage1a_regime_685.py",
+        "module_file": "<temporary worktree root>/M-S1A-16/scripts/screens/419/simulate_stage1a_regime_685.py",
         "source_digest": "ddf29746026bcd6bde8435fd0f0cc12aa1e6942b5ed65235f39f033313e62429",
         "tests_collected": 3,
         "worktree_head": "93d81af07ff9e7c847763050d4cbc9e847edeb96"
@@ -112,7 +112,7 @@
         "compiles": true,
         "digests_differ": true,
         "exit_code": 1,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-2lba6ctc\\M-S1A-16\\scripts\\screens\\419\\simulate_stage1a_regime_685.py",
+        "module_file": "<temporary worktree root>/M-S1A-16/scripts/screens/419/simulate_stage1a_regime_685.py",
         "source_digest": "2da05caed751539bb2c898da05ebf0639a18ba6123c9de22d41b476a6a06b038",
         "tests_collected": 3,
         "worktree_head": "93d81af07ff9e7c847763050d4cbc9e847edeb96"
@@ -131,7 +131,7 @@
       "clean": {
         "baseline_passes": true,
         "exit_code": 0,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-2lba6ctc\\M-S1A-17\\scripts\\screens\\419\\simulate_stage1a_regime_685.py",
+        "module_file": "<temporary worktree root>/M-S1A-17/scripts/screens/419/simulate_stage1a_regime_685.py",
         "source_digest": "ddf29746026bcd6bde8435fd0f0cc12aa1e6942b5ed65235f39f033313e62429",
         "tests_collected": 1,
         "worktree_head": "93d81af07ff9e7c847763050d4cbc9e847edeb96"
@@ -144,7 +144,7 @@
         "compiles": true,
         "digests_differ": true,
         "exit_code": 1,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-2lba6ctc\\M-S1A-17\\scripts\\screens\\419\\simulate_stage1a_regime_685.py",
+        "module_file": "<temporary worktree root>/M-S1A-17/scripts/screens/419/simulate_stage1a_regime_685.py",
         "source_digest": "7f64eb477674bd574587f2df35bd6c807e6c4d48e234b465c1264957cb65e51a",
         "tests_collected": 1,
         "worktree_head": "93d81af07ff9e7c847763050d4cbc9e847edeb96"

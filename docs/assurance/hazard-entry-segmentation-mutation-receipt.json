@@ -4,7 +4,7 @@
       "clean": {
         "baseline_passes": true,
         "exit_code": 0,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-khlhcq4k\\M-H1\\src\\skill_harness\\subject\\paired_launch.py",
+        "module_file": "<temporary worktree root>/M-H1/src/skill_harness/subject/paired_launch.py",
         "source_digest": "6b04484e151e017c0b000f3326df7309a9eb93025a14b25294db1477fd41bd3a",
         "tests_collected": 31,
         "worktree_head": "57aed6bd82691cb751b3ea7be03bb0102788003e"
@@ -21,7 +21,7 @@
         "compiles": true,
         "digests_differ": true,
         "exit_code": 1,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-khlhcq4k\\M-H1\\src\\skill_harness\\subject\\paired_launch.py",
+        "module_file": "<temporary worktree root>/M-H1/src/skill_harness/subject/paired_launch.py",
         "source_digest": "ed267109bdc089ad2db1150d75bf277887c2081fcff208aabe283b790c5f33e5",
         "tests_collected": 31,
         "worktree_head": "57aed6bd82691cb751b3ea7be03bb0102788003e"
@@ -39,7 +39,7 @@
       "clean": {
         "baseline_passes": true,
         "exit_code": 0,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-khlhcq4k\\M-H2\\src\\skill_harness\\subject\\paired_launch.py",
+        "module_file": "<temporary worktree root>/M-H2/src/skill_harness/subject/paired_launch.py",
         "source_digest": "6b04484e151e017c0b000f3326df7309a9eb93025a14b25294db1477fd41bd3a",
         "tests_collected": 21,
         "worktree_head": "57aed6bd82691cb751b3ea7be03bb0102788003e"
@@ -53,7 +53,7 @@
         "compiles": true,
         "digests_differ": true,
         "exit_code": 1,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-khlhcq4k\\M-H2\\src\\skill_harness\\subject\\paired_launch.py",
+        "module_file": "<temporary worktree root>/M-H2/src/skill_harness/subject/paired_launch.py",
         "source_digest": "34727bb19191227ff7ac60ffe93b4482c5cd1d44796ee1db86a7e99a46b16614",
         "tests_collected": 21,
         "worktree_head": "57aed6bd82691cb751b3ea7be03bb0102788003e"
@@ -70,7 +70,7 @@
       "clean": {
         "baseline_passes": true,
         "exit_code": 0,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-khlhcq4k\\M-H3\\src\\skill_harness\\subject\\paired_launch.py",
+        "module_file": "<temporary worktree root>/M-H3/src/skill_harness/subject/paired_launch.py",
         "source_digest": "6b04484e151e017c0b000f3326df7309a9eb93025a14b25294db1477fd41bd3a",
         "tests_collected": 22,
         "worktree_head": "57aed6bd82691cb751b3ea7be03bb0102788003e"
@@ -83,7 +83,7 @@
         "compiles": true,
         "digests_differ": true,
         "exit_code": 1,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-khlhcq4k\\M-H3\\src\\skill_harness\\subject\\paired_launch.py",
+        "module_file": "<temporary worktree root>/M-H3/src/skill_harness/subject/paired_launch.py",
         "source_digest": "6a248814b4370b7461b59b4bd913c8949d1a295d40e16da5c453eabdc179303e",
         "tests_collected": 22,
         "worktree_head": "57aed6bd82691cb751b3ea7be03bb0102788003e"

@@ -4,7 +4,7 @@
       "clean": {
         "baseline_passes": true,
         "exit_code": 0,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-jf6h92sd\\M-C1\\src\\skill_harness\\aggregation\\engine.py",
+        "module_file": "<temporary worktree root>/M-C1/src/skill_harness/aggregation/engine.py",
         "source_digest": "2cdb46d63fab5f682c62ec9327635fdcaf1f07f98799538b4270d4e26cfd9363",
         "tests_collected": 1,
         "worktree_head": "a8b906811185ffed7de43ef5e98b89be3b96d772"
@@ -17,7 +17,7 @@
         "compiles": true,
         "digests_differ": true,
         "exit_code": 1,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-jf6h92sd\\M-C1\\src\\skill_harness\\aggregation\\engine.py",
+        "module_file": "<temporary worktree root>/M-C1/src/skill_harness/aggregation/engine.py",
         "source_digest": "faf1b1f399c7b0c817e7dca37cd1f205ec03feda951145922c269cc72ab8c20a",
         "tests_collected": 1,
         "worktree_head": "a8b906811185ffed7de43ef5e98b89be3b96d772"
@@ -34,7 +34,7 @@
       "clean": {
         "baseline_passes": true,
         "exit_code": 0,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-jf6h92sd\\M-C2\\src\\skill_harness\\aggregation\\engine.py",
+        "module_file": "<temporary worktree root>/M-C2/src/skill_harness/aggregation/engine.py",
         "source_digest": "2cdb46d63fab5f682c62ec9327635fdcaf1f07f98799538b4270d4e26cfd9363",
         "tests_collected": 1,
         "worktree_head": "a8b906811185ffed7de43ef5e98b89be3b96d772"
@@ -47,7 +47,7 @@
         "compiles": true,
         "digests_differ": true,
         "exit_code": 1,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-jf6h92sd\\M-C2\\src\\skill_harness\\aggregation\\engine.py",
+        "module_file": "<temporary worktree root>/M-C2/src/skill_harness/aggregation/engine.py",
         "source_digest": "9fbc1ecb5624e624b7837e514c462ebfe945193a75d9006cf7f62c4564cc7fb1",
         "tests_collected": 1,
         "worktree_head": "a8b906811185ffed7de43ef5e98b89be3b96d772"
@@ -64,7 +64,7 @@
       "clean": {
         "baseline_passes": true,
         "exit_code": 0,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-jf6h92sd\\M-C3\\src\\skill_harness\\aggregation\\engine.py",
+        "module_file": "<temporary worktree root>/M-C3/src/skill_harness/aggregation/engine.py",
         "source_digest": "2cdb46d63fab5f682c62ec9327635fdcaf1f07f98799538b4270d4e26cfd9363",
         "tests_collected": 2,
         "worktree_head": "a8b906811185ffed7de43ef5e98b89be3b96d772"
@@ -77,7 +77,7 @@
         "compiles": true,
         "digests_differ": true,
         "exit_code": 1,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-jf6h92sd\\M-C3\\src\\skill_harness\\aggregation\\engine.py",
+        "module_file": "<temporary worktree root>/M-C3/src/skill_harness/aggregation/engine.py",
         "source_digest": "9bc4bab9d6fb1327c46c8f5e68dfc7ae7eb1fcd5b6f4a640d0ad81e1a1050996",
         "tests_collected": 2,
         "worktree_head": "a8b906811185ffed7de43ef5e98b89be3b96d772"

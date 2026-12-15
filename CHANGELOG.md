@@ -84,6 +84,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `docs/assurance/release-gate-bypass-red-835.md` records the new tests
   against the pre-fix gate: 66 fail there and pass after the fix.
 
+### Fixed
+
+- **Receipts and receipt generators no longer publish a host account path**
+  (#945). 158 `module_file` values in 17 frozen mutation receipts named the
+  temporary directory under the generating account's user profile. They now
+  read `<temporary worktree root>/<mutant id>/<path in tree>`, corrected in
+  place because no digest covers the field; no verdict or other field changed.
+  `docs/assurance/host-path-correction-945.md` records the ruling, the
+  per-file digests before and after, and that Git history keeps the old
+  values. Both mutation-receipt generators now store the repository, home and
+  temporary roots as placeholders, including on the `INVALID_ISOLATION`
+  branch, which still fails the run. `tests/test_tracked_host_paths.py` fails
+  on a user-profile path in tracked docs JSON and Markdown and in tracked
+  Python source.
+
 ## [0.4.0] - 2026-10-23
 
 This section records the user-visible changes since v0.3.0. Internal test, CI

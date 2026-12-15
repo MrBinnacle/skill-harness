@@ -32,7 +32,7 @@ from skill_harness.subject import OriginSidecar, TwinComposeError, prove_seed_on
 from skill_harness.subject.origin_sidecar import write_origin_compose
 from skill_harness.subject.pin import HarnessPin
 
-GITPULL = Path("C:/Users/mlpgr/2026_Projects/skill-harness/.private/microrun/batch1/gitpull")
+GITPULL = Path(__file__).resolve().parents[3] / ".private/microrun/batch1/gitpull"
 FIXTURE_ROOT_DEFAULT = GITPULL / "v5-cue"
 V4_ROOT_DEFAULT = GITPULL / "v4"
 TRACE = "release-manifest.json"
