@@ -491,9 +491,10 @@ class TestResumeKeepsTheRatification:
         )
         monkeypatch.chdir(other_dir)
 
-        result = store.invoke(_SKILL_A, "--resume", run_id)
+        result = store.invoke(_SKILL_A, "--resume", run_id, record=Path(name))
 
-        _assert_refused_before_spend(store, result, run_id, "RAT-0077")
+        _assert_refused_before_spend(store, result, run_id, "it froze the thresholds of")
+        assert "RAT-0077" in result.output
         assert _RAT_ID in result.output
         assert store.sample_count(run_id) == before
 
