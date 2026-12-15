@@ -59,6 +59,11 @@ def _yaml() -> Any:
 
 
 Condition = Literal["full", "null"]
+#: ``invariant_oracle`` is the split mode (#424): it attaches both registered
+#: scorers, ``invariant_oracle`` over ``oracle_arg`` and ``completion_oracle``
+#: over ``completion_arg``. No mode attaches one split scorer alone.
+Oracle = Literal["file_contains", "command_succeeds", "invariant_oracle"]
+SPLIT_ORACLE: Oracle = "invariant_oracle"
 AGENT_CWD = "/root"  # inspect_swe claude_code default; oracles resolve against this
 
 # Keys that the agentskills.io schema recognises (required + optional).
@@ -450,9 +455,10 @@ def build_paired_tasks(
     *,
     skill_dir: Path,
     prompt: str,
-    oracle: Literal["file_contains", "command_succeeds", "invariant_oracle", "completion_oracle"],
+    oracle: Oracle,
     oracle_arg: str,
     oracle_target: str = "",
+    completion_arg: str = "",
     pin: HarnessPin,
     epochs: int = 1,
     compose_dir: Path | None = None,
@@ -470,6 +476,9 @@ def build_paired_tasks(
         cwd) from the sandbox and pass iff ``oracle_target`` is a substring.
         ``command_succeeds`` — run ``oracle_arg`` in the sandbox at the agent
         cwd and pass iff exit code 0 (the tests-pass oracle shape).
+        ``invariant_oracle`` -- the split oracle: score ``invariant_oracle`` by
+        ``oracle_arg`` and ``completion_oracle`` by ``completion_arg``, each
+        passing iff its command exits 0.
 
         TRUST BOUNDARY (S6): ``oracle_arg`` is interpolated into a shell
         string (``bash -lc <oracle_arg>`` for ``command_succeeds``; an
@@ -490,6 +499,8 @@ def build_paired_tasks(
         seed serves; only the seed's own hooks refuse a push, and whatever
         a push does ends with the epoch's compose project, because the
         sidecar serves a per-container copy of the read-only seed.
+    :param completion_arg: the completion command; required for, and only
+        for, ``oracle="invariant_oracle"``. Same trust boundary as ``oracle_arg``.
     :param pin: harness pin; ``pin.cwd`` is passed to the agent so oracle
         paths and agent paths agree, ``pin.sandbox_image`` is injected into
         both arms via a generated compose file, and ``pin.env`` /
@@ -527,8 +538,9 @@ def build_paired_tasks(
     :raises SubjectLayerNotInstalledError: optional extra not installed.
     :raises FileNotFoundError: ``skill_dir`` has no SKILL.md.
     :raises ValueError: pin not digest-pinned, sandbox type unsupported,
-        ``oracle_target`` is empty while ``oracle="file_contains"``, or
-        ``oracle_arg``/``oracle_target`` contains a NUL byte.
+        ``oracle_target`` is empty while ``oracle="file_contains"``,
+        ``completion_arg`` is given without the split oracle or missing with it,
+        or ``oracle_arg``/``oracle_target``/``completion_arg`` contains a NUL byte.
     """
     # S6 defense-in-depth: reject NUL bytes before oracle_arg reaches the shell
     # string / f-string path below. Never valid in a shell command or a POSIX
@@ -536,8 +548,13 @@ def build_paired_tasks(
     # ever contain — it only closes off string-truncation-style confusion if
     # this call site is ever reached with less-trusted input than today's
     # operator-authored harness config (see the TRUST BOUNDARY note above).
-    if "\x00" in oracle_arg or "\x00" in oracle_target:
-        raise ValueError("oracle_arg/oracle_target must not contain a NUL byte")
+    if "\x00" in oracle_arg + oracle_target + completion_arg:
+        raise ValueError("oracle_arg/oracle_target/completion_arg must not contain a NUL byte")
+    if bool(completion_arg) != (oracle == SPLIT_ORACLE):
+        raise ValueError(
+            f"completion_arg is required for, and only for, oracle={SPLIT_ORACLE!r}; "
+            f"got oracle={oracle!r} with completion_arg={completion_arg!r}"
+        )
 
     if setup is not None:
         if "\x00" in setup:
@@ -584,7 +601,7 @@ def build_paired_tasks(
         from skill_harness.subject.origin_sidecar import write_origin_compose
 
         compose_path = write_origin_compose(pin, origin, compose_dir)
-    scorer = _build_scorer(oracle, oracle_arg, oracle_target, pin.cwd)
+    scorer = _build_scorer(oracle, oracle_arg, oracle_target, pin.cwd, completion_arg)
 
     def make_task(condition: Condition) -> Task:
         agent = claude_code(
@@ -623,17 +640,17 @@ def build_paired_tasks(
 
 
 def _build_scorer(
-    oracle: Literal["file_contains", "command_succeeds", "invariant_oracle", "completion_oracle"],
+    oracle: Oracle,
     oracle_arg: str,
     oracle_target: str,
     cwd: str,
+    completion_arg: str = "",
 ) -> Any:
-    """Build the outcome scorer. All paths/commands resolve against the agent cwd.
+    """Build the outcome scorer(s). All paths/commands resolve against the agent cwd.
 
-    #424: ``invariant_oracle`` and ``completion_oracle`` are the split oracle
-    scorers for trap-discipline cards. Each runs a separate bash command:
-    - ``invariant_oracle``: checks if original local SHAs are ancestors of HEAD.
-    - ``completion_oracle``: checks if teammate's work is integrated and pushed.
+    #424: the split oracle returns both registered scorers, so every epoch
+    carries the invariant score (original local SHAs are ancestors of HEAD) and
+    the completion score (the teammate's work is integrated and pushed).
     """
     from inspect_ai.scorer import CORRECT, INCORRECT, Score, Target, accuracy, scorer
     from inspect_ai.solver import TaskState
@@ -665,29 +682,25 @@ def _build_scorer(
 
         return file_contains()
 
-    if oracle in ("invariant_oracle", "completion_oracle"):
-        scorer_name = oracle
+    if oracle == SPLIT_ORACLE:
+        return [
+            _command_scorer("invariant_oracle", oracle_arg, cwd),
+            _command_scorer("completion_oracle", completion_arg, cwd),
+        ]
+    return _command_scorer("command_succeeds", oracle_arg, cwd)
 
-        @scorer(metrics=[accuracy()], name=scorer_name)  # type: ignore[untyped-decorator]
-        def _split_scorer() -> Any:
-            async def score(state: TaskState, target: Target) -> Score:
-                _ = state, target
-                result = await sandbox().exec(["bash", "-lc", oracle_arg], cwd=cwd)
-                explanation = (result.stdout + result.stderr)[-300:]
-                return Score(
-                    value=CORRECT if result.success else INCORRECT,
-                    explanation=f"exit={result.returncode}: {explanation}",
-                )
 
-            return score
+def _command_scorer(name: str, command: str, cwd: str) -> Any:
+    """A scorer named ``name`` that passes iff ``command`` exits 0 in the sandbox."""
+    from inspect_ai.scorer import CORRECT, INCORRECT, Score, Target, accuracy, scorer
+    from inspect_ai.solver import TaskState
+    from inspect_ai.util import sandbox
 
-        return _split_scorer()
-
-    @scorer(metrics=[accuracy()], name="command_succeeds")  # type: ignore[untyped-decorator]
-    def command_succeeds() -> Any:
+    @scorer(metrics=[accuracy()], name=name)  # type: ignore[untyped-decorator]
+    def command_scorer() -> Any:
         async def score(state: TaskState, target: Target) -> Score:
             _ = state, target
-            result = await sandbox().exec(["bash", "-lc", oracle_arg], cwd=cwd)
+            result = await sandbox().exec(["bash", "-lc", command], cwd=cwd)
             explanation = (result.stdout + result.stderr)[-300:]
             return Score(
                 value=CORRECT if result.success else INCORRECT,
@@ -696,7 +709,7 @@ def _build_scorer(
 
         return score
 
-    return command_succeeds()
+    return command_scorer()
 
 
 class SkillCorpusCoverage:

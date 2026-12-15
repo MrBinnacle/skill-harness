@@ -159,6 +159,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   split score, before any row is written. Oracle metric identity moves to
   0.5.2.
 
+- **A split-oracle paired task logs both registered scores (#611).**
+  `build_paired_tasks` attached one scorer per task, so
+  `oracle="invariant_oracle"` wrote logs with only that score, and ingest
+  refused them after every epoch had spent. `oracle="invariant_oracle"` is now
+  the split mode: it takes the invariant command in `oracle_arg` and the
+  completion command in the new `completion_arg`, and attaches both scorers.
+  `completion_arg` is refused without the split mode and required with it.
+  The standalone `completion_oracle` mode is removed; no caller passed it.
+
 ## [0.4.0] - 2026-10-23
 
 This section records the user-visible changes since v0.3.0. Internal test, CI
