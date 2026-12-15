@@ -4,10 +4,10 @@
       "clean": {
         "baseline_passes": true,
         "exit_code": 0,
-        "module_file": "/tmp/codex-pool-1-20261213-205227/.cache/tmp/mutation-receipt-kn1uyij0/M-C1/src/skill_harness/aggregation/engine.py",
+        "module_file": "<temporary worktree root>/M-C1/src/skill_harness/aggregation/engine.py",
         "source_digest": "e1a25f5ac59eff7574f674ec2018f84a2cf7fe038de2f6e985620db4eeae6dd4",
         "tests_collected": 1,
-        "worktree_head": "cf45dde896b01dd84053aa74670e087200f0e6ed"
+        "worktree_head": "3b10e8fa630ea736b9edf704217d2ef28d8919e8"
       },
       "description": "stop reading the persisted inadmissibility_reason, so CONFOUNDED is unreachable again",
       "killing_assertions": [
@@ -17,10 +17,10 @@
         "compiles": true,
         "digests_differ": true,
         "exit_code": 1,
-        "module_file": "/tmp/codex-pool-1-20261213-205227/.cache/tmp/mutation-receipt-kn1uyij0/M-C1/src/skill_harness/aggregation/engine.py",
+        "module_file": "<temporary worktree root>/M-C1/src/skill_harness/aggregation/engine.py",
         "source_digest": "c6c919cfe2014720bb2b6c64382d0809dfef15d474e1c7d06df8e130fe75c6dc",
         "tests_collected": 1,
-        "worktree_head": "cf45dde896b01dd84053aa74670e087200f0e6ed"
+        "worktree_head": "3b10e8fa630ea736b9edf704217d2ef28d8919e8"
       },
       "mutant_id": "M-C1",
       "notes": [],
@@ -34,10 +34,10 @@
       "clean": {
         "baseline_passes": true,
         "exit_code": 0,
-        "module_file": "/tmp/codex-pool-1-20261213-205227/.cache/tmp/mutation-receipt-kn1uyij0/M-C2/src/skill_harness/aggregation/engine.py",
+        "module_file": "<temporary worktree root>/M-C2/src/skill_harness/aggregation/engine.py",
         "source_digest": "e1a25f5ac59eff7574f674ec2018f84a2cf7fe038de2f6e985620db4eeae6dd4",
         "tests_collected": 1,
-        "worktree_head": "cf45dde896b01dd84053aa74670e087200f0e6ed"
+        "worktree_head": "3b10e8fa630ea736b9edf704217d2ef28d8919e8"
       },
       "description": "invert the survivor gate: fire CONFOUNDED only when admissible work DID survive",
       "killing_assertions": [
@@ -47,10 +47,10 @@
         "compiles": true,
         "digests_differ": true,
         "exit_code": 1,
-        "module_file": "/tmp/codex-pool-1-20261213-205227/.cache/tmp/mutation-receipt-kn1uyij0/M-C2/src/skill_harness/aggregation/engine.py",
+        "module_file": "<temporary worktree root>/M-C2/src/skill_harness/aggregation/engine.py",
         "source_digest": "912009a65de272c3540ab30766abdf2a370dfb84a24919537337dfd205c83072",
         "tests_collected": 1,
-        "worktree_head": "cf45dde896b01dd84053aa74670e087200f0e6ed"
+        "worktree_head": "3b10e8fa630ea736b9edf704217d2ef28d8919e8"
       },
       "mutant_id": "M-C2",
       "notes": [],
@@ -64,10 +64,10 @@
       "clean": {
         "baseline_passes": true,
         "exit_code": 0,
-        "module_file": "/tmp/codex-pool-1-20261213-205227/.cache/tmp/mutation-receipt-kn1uyij0/M-C3/src/skill_harness/aggregation/engine.py",
+        "module_file": "<temporary worktree root>/M-C3/src/skill_harness/aggregation/engine.py",
         "source_digest": "e1a25f5ac59eff7574f674ec2018f84a2cf7fe038de2f6e985620db4eeae6dd4",
         "tests_collected": 2,
-        "worktree_head": "cf45dde896b01dd84053aa74670e087200f0e6ed"
+        "worktree_head": "3b10e8fa630ea736b9edf704217d2ef28d8919e8"
       },
       "description": "count every inadmissible verdict except scorer_error as confounded, so an underpowered clause reports as confounded",
       "killing_assertions": [
@@ -77,10 +77,10 @@
         "compiles": true,
         "digests_differ": true,
         "exit_code": 1,
-        "module_file": "/tmp/codex-pool-1-20261213-205227/.cache/tmp/mutation-receipt-kn1uyij0/M-C3/src/skill_harness/aggregation/engine.py",
+        "module_file": "<temporary worktree root>/M-C3/src/skill_harness/aggregation/engine.py",
         "source_digest": "b3ac5633014d703658f0d9a34f49d0c81f4cfe675bfd8754f0eaa1d3d5914918",
         "tests_collected": 2,
-        "worktree_head": "cf45dde896b01dd84053aa74670e087200f0e6ed"
+        "worktree_head": "3b10e8fa630ea736b9edf704217d2ef28d8919e8"
       },
       "mutant_id": "M-C3",
       "notes": [],
@@ -92,7 +92,7 @@
       "verdict": "KILLED"
     }
   ],
-  "commit_under_test": "cf45dde896b01dd84053aa74670e087200f0e6ed",
+  "commit_under_test": "3b10e8fa630ea736b9edf704217d2ef28d8919e8",
   "commit_under_test_is_informational": "A rebase rewrites this and later commits move HEAD past it. The authoritative pin is target_digests; currency is checked against those.",
   "production_tree_digest_after": {
     "src/skill_harness/aggregation/engine.py": "e1a25f5ac59eff7574f674ec2018f84a2cf7fe038de2f6e985620db4eeae6dd4"
@@ -101,7 +101,7 @@
     "src/skill_harness/aggregation/engine.py": "e1a25f5ac59eff7574f674ec2018f84a2cf7fe038de2f6e985620db4eeae6dd4"
   },
   "production_tree_unchanged": true,
-  "python": "3.13.11",
+  "python": "3.13.17",
   "target_digests": {
     "src/skill_harness/aggregation/engine.py": "e1a25f5ac59eff7574f674ec2018f84a2cf7fe038de2f6e985620db4eeae6dd4"
   },
