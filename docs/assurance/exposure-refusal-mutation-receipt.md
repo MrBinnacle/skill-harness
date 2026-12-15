@@ -5,10 +5,14 @@
 **Generator:** `scripts/mutation_receipt.py --select 387`. **Machine-readable record:**
 `docs/assurance/exposure-refusal-mutation-receipt.json`.
 **Pinned by content, not by commit:** `src/skill_harness/subject/ingest.py` at
-`sha256:d3064dd5c232d878b5c98a940bf3f7348c23747572f87f68e8cb14bbc31dea48`.
-**Commit at generation:** `228fbe1` — informational only. A rebase
+`sha256:6a09f8393d80cb1f1e568dcf5b972fa78187f7d29c5e91603b6af976cd20264d`.
+**Commit at generation:** `09356b0` — informational only. A rebase
 rewrites it and later commits move HEAD past it, so currency is checked against the digest
-above by `tests/test_mutation_receipt.py`. **Python:** 3.13.1.
+above by `tests/test_mutation_receipt.py`. **Python:** 3.13.17.
+
+**Regenerated 2026-12-12.** The registered detectors still killed each named
+mutant against the source at `09356b0`. Every clean baseline passed first.
+The JSON records module paths relative to the temporary worktree root.
 
 **Regenerated 2026-09-04 for #424** (the oracle metric identity moved to 0.5.0, digest
 `ae28a10512c6` to `d3064dd5c232`; both mutants re-run, both kills held by the same detectors).

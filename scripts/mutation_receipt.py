@@ -1524,6 +1524,20 @@ def _module_file(root: Path, module: str) -> str:
     return proc.stdout.decode("utf-8", "replace").strip()
 
 
+def _recorded_module_file(module_file: str, tree: Path) -> str:
+    """The path to store, with the temporary root replaced so regeneration is byte-stable.
+
+    The isolation check reads the absolute path. The receipt keeps the mutant's
+    directory and the path inside it, in the form earlier receipts were
+    normalized to by hand. A path outside the tree is stored unchanged, because
+    that is the evidence an INVALID_ISOLATION verdict rests on.
+    """
+    path = Path(module_file)
+    if not path.is_relative_to(tree):
+        return module_file
+    return "<temporary worktree root>/" + path.relative_to(tree.parent).as_posix()
+
+
 def _collected(output: str) -> int:
     counts = [int(n) for n in re.findall(r"(\d+) (?:passed|failed)", output)]
     return sum(counts)
@@ -1562,7 +1576,7 @@ def run_case(mutant: Mutant, commit: str, workroot: Path) -> CaseResult:
         code, out = _run_pytest(tree, mutant.selection)
         result.clean = {
             "worktree_head": head,
-            "module_file": clean_module,
+            "module_file": _recorded_module_file(clean_module, tree),
             "source_digest": clean_digest,
             "exit_code": code,
             "tests_collected": _collected(out),
@@ -1601,7 +1615,7 @@ def run_case(mutant: Mutant, commit: str, workroot: Path) -> CaseResult:
         failed = re.findall(r"^FAILED (\S+)", out, re.M)
         result.mutant = {
             "worktree_head": head,
-            "module_file": _module_file(tree, mutant.module),
+            "module_file": _recorded_module_file(_module_file(tree, mutant.module), tree),
             "source_digest": mutant_digest,
             "digests_differ": mutant_digest != clean_digest,
             "compiles": compiles.returncode == 0,

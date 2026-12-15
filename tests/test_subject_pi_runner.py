@@ -85,6 +85,8 @@ class FakePi:
         model_changes: int = 1,
         returncode: int = 0,
         failed_condition: str | None = None,
+        terminal_failure: str | None = None,
+        omit_agent_end: bool = False,
         container_prefix: tuple[str, ...] = (),
         container_version: str = RUNTIME_VERSION,
         host_version: str = RUNTIME_VERSION,
@@ -102,6 +104,8 @@ class FakePi:
         self.model_changes = model_changes
         self.returncode = returncode
         self.failed_condition = failed_condition
+        self.terminal_failure = terminal_failure
+        self.omit_agent_end = omit_agent_end
         self.version_probes: list[list[str]] = []
         self.epoch_launches: list[list[str]] = []
         self.oracle_calls: list[list[str]] = []
@@ -141,7 +145,11 @@ class FakePi:
             invoked=(condition == "full") and self.full_invoked,
             skill_dir=self.skill_dir,
             model_changes=self.model_changes,
-            stop=condition != self.failed_condition,
+            stop=(
+                condition != self.failed_condition
+                or self.terminal_failure is not None
+                or self.omit_agent_end
+            ),
             roster=(
                 self.roster_names
                 if condition == "full"
@@ -149,6 +157,25 @@ class FakePi:
             ),
         )
         assert built == capture_dir
+        if condition == self.failed_condition and self.terminal_failure is not None:
+            start = json.loads((capture_dir / "session_start.json").read_text(encoding="utf-8"))
+            session_path = Path(start["sessionFile"])
+            lines = session_path.read_text(encoding="utf-8").splitlines()
+            prior_stop = json.loads(lines[-1])
+            assert prior_stop["message"]["stopReason"] == "stop"
+            terminal = {
+                **prior_stop,
+                "id": "a10",
+                "parentId": prior_stop["id"],
+                "message": {**prior_stop["message"], "stopReason": self.terminal_failure},
+            }
+            lines.append(json.dumps(terminal))
+            session_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        if condition == self.failed_condition and self.omit_agent_end:
+            events_path = capture_dir / "events.jsonl"
+            lines = events_path.read_text(encoding="utf-8").splitlines()
+            lines = [line for line in lines if json.loads(line).get("name") != "agent_end"]
+            events_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
         # The synthetic builder writes each roster member's filePath under
         # its own root. The real runtime reports the actual skill
@@ -485,6 +512,52 @@ def test_pi_runtime_error_with_zero_exit_refuses_before_evidence(
         run_paired_evaluation(_spec(tmp_path, skills), conn)
 
     assert len(fake.epoch_launches) == (1 if condition == "full" else 2)
+    assert conn.execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM oracle_verdicts").fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM samples").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("condition", ["full", "null"])
+@pytest.mark.parametrize("terminal_failure", ["error", "aborted"])
+def test_pi_earlier_stop_does_not_admit_terminal_failure(
+    tmp_path: Path,
+    skills: tuple[Path, Path],
+    conn: sqlite3.Connection,
+    monkeypatch: pytest.MonkeyPatch,
+    condition: str,
+    terminal_failure: str,
+) -> None:
+    from skill_harness.subject.pi.runner import EpochExecutionError
+
+    fake = _fake_for(
+        tmp_path, skills, failed_condition=condition, terminal_failure=terminal_failure
+    )
+    _install(monkeypatch, fake)
+
+    with pytest.raises(EpochExecutionError, match=rf"{condition} epoch 0.*error"):
+        run_paired_evaluation(_spec(tmp_path, skills), conn)
+
+    assert len(fake.epoch_launches) == (1 if condition == "full" else 2)
+    assert conn.execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM oracle_verdicts").fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM samples").fetchone()[0] == 0
+
+
+def test_pi_missing_agent_end_refuses_before_evidence(
+    tmp_path: Path,
+    skills: tuple[Path, Path],
+    conn: sqlite3.Connection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from skill_harness.subject.pi.runner import EpochExecutionError
+
+    fake = _fake_for(tmp_path, skills, failed_condition="full", omit_agent_end=True)
+    _install(monkeypatch, fake)
+
+    with pytest.raises(EpochExecutionError, match=r"full epoch 0.*error"):
+        run_paired_evaluation(_spec(tmp_path, skills), conn)
+
+    assert len(fake.epoch_launches) == 1
     assert conn.execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 0
     assert conn.execute("SELECT COUNT(*) FROM oracle_verdicts").fetchone()[0] == 0
     assert conn.execute("SELECT COUNT(*) FROM samples").fetchone()[0] == 0
