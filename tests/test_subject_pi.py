@@ -783,7 +783,15 @@ def test_parse_refuses_treatment_without_description(
 
 
 @pytest.mark.parametrize(
-    "source", ["user prompt", "user input_text part", "system prose", "another skill card"]
+    "source",
+    [
+        "user prompt",
+        "user input_text part",
+        "system prose",
+        "system prose before the listing",
+        "system prose after the listing",
+        "another skill card",
+    ],
 )
 def test_parse_null_refuses_copied_description(
     source: str, tmp_path: Path, skill_dir: Path, baseline_dir: Path
@@ -797,6 +805,11 @@ def test_parse_null_refuses_copied_description(
         payload["messages"] = [{"role": "user", "content": [part]}]
     elif source == "system prose":
         payload = _payload(f"You are an assistant.\n{SKILL_DESCRIPTION}")
+    elif source.startswith("system prose "):
+        listing = _listing("baseline-skill", "A baseline member.", baseline_dir / "SKILL.md")
+        before = source.endswith("before the listing")
+        system = f"{SKILL_DESCRIPTION}\n{listing}" if before else f"{listing}\n{SKILL_DESCRIPTION}"
+        payload = _payload(system)
     else:
         baseline_card = baseline_dir / "SKILL.md"
         baseline_card.write_text(
@@ -816,6 +829,30 @@ def test_parse_null_refuses_copied_description(
     with pytest.raises(
         NullPromptContaminationError, match="description outside its native skill card"
     ):
+        parse_epoch(
+            _spec(
+                capture,
+                "null",
+                skill_dir=skill_dir,
+                baseline_dir=baseline_dir,
+                pin=_pin(tmp_path, baseline_dir),
+            )
+        )
+
+
+def test_parse_null_refuses_whitespace_only_system_text(
+    tmp_path: Path, skill_dir: Path, baseline_dir: Path
+) -> None:
+    capture = make_epoch_dir(
+        tmp_path,
+        "blank-system",
+        exposed=False,
+        invoked=False,
+        skill_dir=skill_dir,
+        roster=["baseline-skill"],
+        request_payload=_payload("   \n "),
+    )
+    with pytest.raises(CaptureIncompleteError, match="no readable system text"):
         parse_epoch(
             _spec(
                 capture,
