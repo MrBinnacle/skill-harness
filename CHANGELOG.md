@@ -96,22 +96,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a `--max-usd` above the run's frozen `hard_cap_usd`. The abort message
   "a resume cannot raise this cap" is now true. Releases 0.1.0 through 0.4.0
   carry the defect, and from 0.2.3 an edited record could raise a run's cap.
-  An offline replay of 0.4.0 against a fake client froze a $0.06 cap,
-  aborted, and then spent $0.1446 after the record was edited. In the stores
+  An offline replay of 0.4.0 against a fake client froze a $0.06 cap and
+  aborted at $0.0330. After the record was edited to $1.00, the resume spent
+  about $0.1116 more and ended `completed` at $0.1446 in total. In the stores
   reconciled on 2026-12-15, no run spent past the cap it froze.
 - **`run ablation --resume` runs the plan the run froze (#886).** A resume
   rebuilt parts of its plan from the current invocation. One run could
   therefore pool two subject models in one clause, lose its ratification, or
   sample another skill's clause, and a `--clause` naming the first clause
   marked the whole run complete. A resume now runs the plan frozen in
-  `runs.config_json`.
+  `runs.config_json`. Releases 0.1.0 through 0.4.0 carry the defect. An audit
+  rerun on 2026-11-02 ended with two subject models pooled in one clause. Which
+  other stored runs, if any, resumed across a plan change has not been
+  established.
 - **Pi runs identify treatment exposure from the native skill listing
   (#935).** The Pi path now reads exposure from the skill listing in the first
   provider request, by name, description and location. It refuses a capture it
   cannot read, or one that is ambiguous, instead of counting it as a clean Null.
   It also rejects a Null request that carries the treated description in user
   text, in system text around the listing, or under a different card. A refused
-  capture writes no runs and no samples. No Pi result is published.
+  capture writes no runs and no samples. Only 0.4.0 carries the Pi path. No
+  Pi result is published.
 - **The delivered-surface extractor keeps reading after a name-only card
   (#856, #934).** In 0.4.0, a listing line of the form `- name` ended the
   listing, so every later card read as dropped. No shipped command called the
@@ -127,8 +132,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   In 0.3.0 and 0.4.0, a trap-discipline read under an `outcome_type: invariant`
   record printed KEEP when the run had no completion counts, or when its hazard
   pattern differed from the registered `hazard_action`. No ratification record
-  has carried `outcome_type: invariant`, so no published verdict came from
-  this path.
+  for a real run has carried `outcome_type: invariant`. The published
+  negative-control receipt for #424 reads verdicts under a seeded
+  `outcome_type: invariant` test record. Every seeded row that reaches this
+  check carries completion counts, so those verdicts are unaffected.
 - **Screen ingest and backfill check a log before writing evidence (#893,
   #894, #931).** From 0.2.0 through 0.4.0, direct ingest accepted a log whose
   status was not `success`. `screen backfill` also wrote a row before it
@@ -137,8 +144,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every ingested screen log has status `success`. To check a store of your
   own, compare each backfilled `screen_runs` row's `SUM(screen_trials.passed)`
   and `skill_name` with the manifest's `expected_pass` and `expected_skill`. A
-  row that disagrees was written under a mismatch. Append an `apparatus_void`
-  supersession for it, and never delete the row.
+  row that disagrees was written under a mismatch. Append a supersession for
+  it whose reason begins with `apparatus_void`, and never delete the row.
 - **Mutation receipts record `module_file` relative to the mutation worktree
   (#942).** Receipts generated with 0.3.0 and 0.4.0 store the host's absolute
   temporary path. The path carries no verdict. #945 tracks the forward
