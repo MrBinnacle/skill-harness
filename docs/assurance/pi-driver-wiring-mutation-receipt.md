@@ -4,7 +4,12 @@
 (`src/skill_harness/subject/pi/runner.py`) and the container-boundary fix in
 `launcher.py`. **Generator:** `scripts/mutation_receipt.py --select mr-`.
 **Machine-readable record:** `docs/assurance/pi-driver-wiring-mutation-receipt.json`.
-**Latest generation, 2026-12-12 (UTC).** The runner now refuses a non-success
+**Latest generation, 2026-12-15 (UTC).** At commit `9d31498`, the generator
+reran the four existing driver mutants on the current main integration.
+All four were killed by their named tests. The driver source digest did
+not change. Terminal-status behavior has separate local fixture tests.
+
+**Generation, 2026-12-12 (UTC).** The runner now refuses a non-success
 runtime status even when Pi exits with code zero (#889). At commit
 `a6fa125`, the generator reran all four existing wiring mutants. The clean
 selections passed, and the same named tests killed all four mutants. This
