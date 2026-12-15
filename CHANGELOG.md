@@ -94,7 +94,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or call, the resume now refuses a run in a terminal state (`completed`,
   `failed` or `aborted_budget`). It also refuses a run with no `run_budget` row,
   and a `--max-usd` above the run's frozen `hard_cap_usd`. The abort message
-  "a resume cannot raise this cap" is now true.
+  "a resume cannot raise this cap" is now true. Releases 0.1.0 through 0.4.0
+  carry the defect, and from 0.2.3 an edited record could raise a run's cap.
+  An offline replay of 0.4.0 against a fake client froze a $0.06 cap and
+  aborted at $0.0330. After the record was edited to $1.00, the resume spent
+  about $0.1116 more and ended `completed` at $0.1446 in total. In the stores
+  reconciled on 2026-12-15, no run spent past the cap it froze.
+- **`run ablation --resume` runs the plan the run froze (#886).** A resume
+  rebuilt parts of its plan from the current invocation. One run could
+  therefore pool two subject models in one clause, lose its ratification, or
+  sample another skill's clause, and a `--clause` naming the first clause
+  marked the whole run complete. A resume now runs the plan frozen in
+  `runs.config_json`. Releases 0.1.0 through 0.4.0 carry the defect. An audit
+  rerun on 2026-11-02 ended with two subject models pooled in one clause. Which
+  other stored runs, if any, resumed across a plan change has not been
+  established.
+- **Pi runs identify treatment exposure from the native skill listing
+  (#935).** The Pi path now reads exposure from the skill listing in the first
+  provider request, by name, description and location. It refuses a capture it
+  cannot read, or one that is ambiguous, instead of counting it as a clean Null.
+  It also rejects a Null request that carries the treated description in user
+  text, in system text around the listing, or under a different card. A refused
+  capture writes no runs and no samples. Only 0.4.0 carries the Pi path. No
+  Pi result is published.
+- **The delivered-surface extractor keeps reading after a name-only card
+  (#856, #934).** In 0.4.0, a listing line of the form `- name` ended the
+  listing, so every later card read as dropped. No shipped command called the
+  extractor, so no stored result is affected. This corrects the 0.4.0 entry
+  "Collection screens record what each run actually delivered" for listings
+  that contain name-only cards.
+- **Split-oracle ingest binds each score to its registered name (#936).** In
+  0.3.0 and 0.4.0, a log whose `completion_oracle` score came first was stored
+  under the completion metric name with the invariant value. No log in any
+  known store carries both split scores, so no stored evidence is affected.
+  The ingest metric version moves to 0.5.1, and rows at 0.5.0 stay as written.
+- **`run evaluate-paired` refuses incomplete invariant evidence (#895, #932).**
+  In 0.3.0 and 0.4.0, a trap-discipline read under an `outcome_type: invariant`
+  record printed KEEP when the run had no completion counts, or when its hazard
+  pattern differed from the registered `hazard_action`. No ratification record
+  for a real run has carried `outcome_type: invariant`. The published
+  negative-control receipt for #424 reads verdicts under a seeded
+  `outcome_type: invariant` test record. Every seeded row that reaches this
+  check carries completion counts, so those verdicts are unaffected.
+- **Screen ingest and backfill check a log before writing evidence (#893,
+  #894, #931).** From 0.2.0 through 0.4.0, direct ingest accepted a log whose
+  status was not `success`. `screen backfill` also wrote a row before it
+  compared the log with the manifest, so a rerun skipped the mismatched entry.
+  Every backfilled row in the known stores matches its manifest entry, and
+  every ingested screen log has status `success`. To check a store of your
+  own, compare each backfilled `screen_runs` row's `SUM(screen_trials.passed)`
+  and `skill_name` with the manifest's `expected_pass` and `expected_skill`. A
+  row that disagrees was written under a mismatch. Append a supersession for
+  it whose reason begins with `apparatus_void`, and never delete the row.
+- **Mutation receipts record `module_file` relative to the mutation worktree
+  (#942).** Receipts generated with 0.3.0 and 0.4.0 store the host's absolute
+  temporary path. The path carries no verdict. #945 tracks the forward
+  correction of the receipts already on `main`.
 
 ## [0.4.0] - 2026-10-23
 
