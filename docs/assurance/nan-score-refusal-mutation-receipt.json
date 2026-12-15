@@ -4,10 +4,10 @@
       "clean": {
         "baseline_passes": true,
         "exit_code": 0,
-        "module_file": "/tmp/mutation-receipt-9immq63e/M-N1/src/skill_harness/subject/ingest.py",
-        "source_digest": "d3064dd5c232d878b5c98a940bf3f7348c23747572f87f68e8cb14bbc31dea48",
+        "module_file": "<temporary worktree root>/M-N1/src/skill_harness/subject/ingest.py",
+        "source_digest": "6a09f8393d80cb1f1e568dcf5b972fa78187f7d29c5e91603b6af976cd20264d",
         "tests_collected": 2,
-        "worktree_head": "8b6aa47771f7c5c81257d492f68baac25f3e32fe"
+        "worktree_head": "09356b044667d4ebf72372f4ca2ff4f99a2cb63e"
       },
       "description": "remove the model-layer constraint: ParsedSample.score_value accepts NaN again",
       "killing_assertions": [
@@ -18,10 +18,10 @@
         "compiles": true,
         "digests_differ": true,
         "exit_code": 1,
-        "module_file": "/tmp/mutation-receipt-9immq63e/M-N1/src/skill_harness/subject/ingest.py",
-        "source_digest": "558ff184815e86d2f67a0273d7a11aed758a8102503d346968501d3637796e99",
+        "module_file": "<temporary worktree root>/M-N1/src/skill_harness/subject/ingest.py",
+        "source_digest": "a455288178fa8d23baaa85777e0d8a7cbe6062557a1f9c04cfab1f7d1fc51b2a",
         "tests_collected": 2,
-        "worktree_head": "8b6aa47771f7c5c81257d492f68baac25f3e32fe"
+        "worktree_head": "09356b044667d4ebf72372f4ca2ff4f99a2cb63e"
       },
       "mutant_id": "M-N1",
       "notes": [],
@@ -36,10 +36,10 @@
       "clean": {
         "baseline_passes": true,
         "exit_code": 0,
-        "module_file": "/tmp/mutation-receipt-9immq63e/M-N2/src/skill_harness/subject/ingest.py",
-        "source_digest": "d3064dd5c232d878b5c98a940bf3f7348c23747572f87f68e8cb14bbc31dea48",
+        "module_file": "<temporary worktree root>/M-N2/src/skill_harness/subject/ingest.py",
+        "source_digest": "6a09f8393d80cb1f1e568dcf5b972fa78187f7d29c5e91603b6af976cd20264d",
         "tests_collected": 1,
-        "worktree_head": "8b6aa47771f7c5c81257d492f68baac25f3e32fe"
+        "worktree_head": "09356b044667d4ebf72372f4ca2ff4f99a2cb63e"
       },
       "description": "disable the parse-path finite guard in _score_to_float",
       "killing_assertions": [
@@ -49,10 +49,10 @@
         "compiles": true,
         "digests_differ": true,
         "exit_code": 1,
-        "module_file": "/tmp/mutation-receipt-9immq63e/M-N2/src/skill_harness/subject/ingest.py",
-        "source_digest": "689c74f75da2d4fc515a89df12569ef464d721a50074ac5aa419068b54d2c8e9",
+        "module_file": "<temporary worktree root>/M-N2/src/skill_harness/subject/ingest.py",
+        "source_digest": "63f00f00f8edae114f6b5ff1dc4aff1ce7e6e7d95ef1677218c97bd4acc8ab3e",
         "tests_collected": 1,
-        "worktree_head": "8b6aa47771f7c5c81257d492f68baac25f3e32fe"
+        "worktree_head": "09356b044667d4ebf72372f4ca2ff4f99a2cb63e"
       },
       "mutant_id": "M-N2",
       "notes": [],
@@ -66,10 +66,10 @@
       "clean": {
         "baseline_passes": true,
         "exit_code": 0,
-        "module_file": "/tmp/mutation-receipt-9immq63e/M-N3/src/skill_harness/subject/ingest.py",
-        "source_digest": "d3064dd5c232d878b5c98a940bf3f7348c23747572f87f68e8cb14bbc31dea48",
+        "module_file": "<temporary worktree root>/M-N3/src/skill_harness/subject/ingest.py",
+        "source_digest": "6a09f8393d80cb1f1e568dcf5b972fa78187f7d29c5e91603b6af976cd20264d",
         "tests_collected": 1,
-        "worktree_head": "8b6aa47771f7c5c81257d492f68baac25f3e32fe"
+        "worktree_head": "09356b044667d4ebf72372f4ca2ff4f99a2cb63e"
       },
       "description": "narrow the parse-path guard to NaN only, letting an infinite score through",
       "killing_assertions": [
@@ -79,10 +79,10 @@
         "compiles": true,
         "digests_differ": true,
         "exit_code": 1,
-        "module_file": "/tmp/mutation-receipt-9immq63e/M-N3/src/skill_harness/subject/ingest.py",
-        "source_digest": "507dc5c66a58d8ec83cffdba3c6c523ebdd1182a2451b3b487322a19f670832c",
+        "module_file": "<temporary worktree root>/M-N3/src/skill_harness/subject/ingest.py",
+        "source_digest": "3325337924e5708656c3a88eb51228fdeefb8125e241ca33be2aab6b008fb859",
         "tests_collected": 1,
-        "worktree_head": "8b6aa47771f7c5c81257d492f68baac25f3e32fe"
+        "worktree_head": "09356b044667d4ebf72372f4ca2ff4f99a2cb63e"
       },
       "mutant_id": "M-N3",
       "notes": [],
@@ -93,18 +93,18 @@
       "verdict": "KILLED"
     }
   ],
-  "commit_under_test": "8b6aa47771f7c5c81257d492f68baac25f3e32fe",
+  "commit_under_test": "09356b044667d4ebf72372f4ca2ff4f99a2cb63e",
   "commit_under_test_is_informational": "A rebase rewrites this and later commits move HEAD past it. The authoritative pin is target_digests; currency is checked against those.",
   "production_tree_digest_after": {
-    "src/skill_harness/subject/ingest.py": "d3064dd5c232d878b5c98a940bf3f7348c23747572f87f68e8cb14bbc31dea48"
+    "src/skill_harness/subject/ingest.py": "6a09f8393d80cb1f1e568dcf5b972fa78187f7d29c5e91603b6af976cd20264d"
   },
   "production_tree_digest_before": {
-    "src/skill_harness/subject/ingest.py": "d3064dd5c232d878b5c98a940bf3f7348c23747572f87f68e8cb14bbc31dea48"
+    "src/skill_harness/subject/ingest.py": "6a09f8393d80cb1f1e568dcf5b972fa78187f7d29c5e91603b6af976cd20264d"
   },
   "production_tree_unchanged": true,
-  "python": "3.13.15",
+  "python": "3.13.17",
   "target_digests": {
-    "src/skill_harness/subject/ingest.py": "d3064dd5c232d878b5c98a940bf3f7348c23747572f87f68e8cb14bbc31dea48"
+    "src/skill_harness/subject/ingest.py": "6a09f8393d80cb1f1e568dcf5b972fa78187f7d29c5e91603b6af976cd20264d"
   },
   "target_files": [
     "src/skill_harness/subject/ingest.py"
