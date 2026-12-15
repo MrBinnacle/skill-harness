@@ -150,6 +150,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (#942).** Receipts generated with 0.3.0 and 0.4.0 store the host's absolute
   temporary path. The path carries no verdict. #945 tracks the forward
   correction of the receipts already on `main`.
+- **The Pi paired lane refuses a split-oracle sample that lacks a score
+  (#944).** #936 refused an incomplete split in `parse_eval_log` only. The Pi
+  lane builds its samples directly, so `write_paired_evidence` wrote an
+  admissible `subject:invariant_oracle` verdict from one score, with no
+  `outcome_type` and no completion lattice. The write path now refuses any
+  epoch named `invariant_oracle` or `completion_oracle` that lacks either
+  split score, before any row is written. Oracle metric identity moves to
+  0.5.2.
 
 ## [0.4.0] - 2026-10-23
 

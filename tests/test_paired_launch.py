@@ -322,10 +322,10 @@ from types import SimpleNamespace  # noqa: E402
 
 _INSPECT_INSTALLED = find_spec("inspect_ai") is not None
 
-#: The oracle identity 0.5.1 implementation hash of subject/ingest.py (#424).
+#: The oracle identity 0.5.2 implementation hash of subject/ingest.py (#424).
 #: If this hash moves, ingest.py was edited and the oracle identity must bump
 #: with regenerated mutation receipts.
-_INGEST_PY_HASH = "6a09f8393d80cb1f1e568dcf5b972fa78187f7d29c5e91603b6af976cd20264d"
+_INGEST_PY_HASH = "35fac8eb666d4e69808274bc5524069daaafac52a1d66a26f712677e84d6ae04"
 
 
 def _bash_call(command: str) -> SimpleNamespace:
@@ -611,26 +611,26 @@ class TestPriorMeasurements:
 # ---------------------------------------------------------------------------
 
 
-class TestIngestOracleIdentity051:
-    """MRB-351: oracle metric identity 0.5.1 pins the named split-oracle decoder."""
+class TestIngestOracleIdentity052:
+    """#944: oracle metric identity 0.5.2 refuses incomplete split scores at write."""
 
-    def test_ingest_py_hash_matches_0_5_1_identity(self) -> None:
-        """The oracle identity 0.5.1 implementation hash is the live ingest bytes."""
+    def test_ingest_py_hash_matches_0_5_2_identity(self) -> None:
+        """The oracle identity 0.5.2 implementation hash is the live ingest bytes."""
         import hashlib
 
         from skill_harness.subject import ingest as ingest_module
 
         live_hash = hashlib.sha256(Path(ingest_module.__file__).read_bytes()).hexdigest()
         assert live_hash == _INGEST_PY_HASH, (
-            "subject/ingest.py was modified; the oracle identity 0.5.1 hash "
+            "subject/ingest.py was modified; the oracle identity 0.5.2 hash "
             f"moved from {_INGEST_PY_HASH} to {live_hash}. "
             "Bump ORACLE_METRIC_VERSION and regenerate mutation receipts."
         )
 
-    def test_oracle_metric_version_is_0_5_1(self) -> None:
+    def test_oracle_metric_version_is_0_5_2(self) -> None:
         from skill_harness.subject.ingest import ORACLE_METRIC_VERSION
 
-        assert ORACLE_METRIC_VERSION == "0.5.1"
+        assert ORACLE_METRIC_VERSION == "0.5.2"
 
 
 # ---------------------------------------------------------------------------
