@@ -101,6 +101,7 @@ from skill_harness.storage.models import (
     RunWrite,
     SampleWrite,
 )
+from skill_harness.storage.recovery import TERMINAL_RUN_STATES
 from skill_harness.storage.repositories.evidence.confound_events import insert_confound_event
 from skill_harness.storage.repositories.evidence.oracle_verdicts import mint_oracle_verdict
 from skill_harness.storage.repositories.evidence.runs import (
@@ -423,6 +424,10 @@ class BudgetAbortedError(Exception):
         self.run_id = run_id
         self.usd_spent = usd_spent
         self.usd_cap = usd_cap
+
+
+class ResumeRefusedError(ValueError):
+    """Raised before any write or call when a run must not resume."""
 
 
 class ReceiptArmsMismatchError(ValueError):
@@ -828,8 +833,22 @@ class AblationRunner:
         progress = get_run_progress_by_id(self._runtime, run_id)
         if progress is None:
             raise ValueError(f"Run {run_id!r} does not exist in runtime.run_progress")
-        if progress["state"] == "completed":
-            raise ValueError(f"Run {run_id!r} is already completed")
+        if progress["state"] in TERMINAL_RUN_STATES:
+            raise ResumeRefusedError(
+                f"Run {run_id!r} ended in state {progress['state']!r}; a resume never "
+                "spends on a run that has ended."
+            )
+        budget = get_run_budget_by_id(self._runtime, run_id)
+        if budget is None:
+            raise ResumeRefusedError(
+                f"Run {run_id!r} has no run_budget row, so the cap it froze is unknown."
+            )
+        if max_usd > budget["hard_cap_usd"]:
+            raise ResumeRefusedError(
+                f"Run {run_id!r} froze hard_cap_usd ${budget['hard_cap_usd']:.2f}, and "
+                f"this resume names ${max_usd:.2f}. A resume cannot raise the frozen cap; to "
+                "spend more, start a fresh run under a newly ratified record."
+            )
 
         # F-2 (S55 hostile review): derive skill_id from the run's own persisted
         # evidence.runs row rather than widening this method's public signature.
@@ -844,8 +863,7 @@ class AblationRunner:
         # runtime budget row to the evidence sum BEFORE re-entering the sampling loop.
         samples_collected = self._evidence_samples_collected(run_id)
         evidence_usd = self._evidence_usd_spent(run_id)
-        budget = get_run_budget_by_id(self._runtime, run_id)
-        if budget is not None and evidence_usd > budget["usd_spent"]:
+        if evidence_usd > budget["usd_spent"]:
             with writer_transaction(self._runtime):
                 update_run_budget_spend(
                     self._runtime,

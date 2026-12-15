@@ -59,6 +59,7 @@ from skill_harness.subject.screen_ingest import (
     ScreenIngestResult,
     derived_screen_run_id,
     ingest_screen_eval_log,
+    validate_screen_log,
     write_screen_evidence,
 )
 
@@ -86,13 +87,7 @@ _D4_LEAK_REASON = "apparatus_void: D4 prompt leak"
 
 
 class ScreenManifestError(ValueError):
-    """A manifest entry is internally inconsistent and cannot be applied.
-
-    Raised for a HALF-SPECIFIED D4 entry: ``operative_rule`` without
-    ``prompt_text`` or the reverse. Such an entry was previously admitted with
-    the check silently skipped, which is indistinguishable in the store from an
-    entry that was checked and found clean (#395 criterion 2).
-    """
+    """A manifest entry is incomplete or disagrees with its log."""
 
 
 @dataclass(frozen=True)
@@ -204,8 +199,7 @@ class ScreenManifestEntry:
 
     ``rel_path`` is relative to the screens root (the local, gitignored
     ``.private/microrun`` tree). ``expected_skill`` / ``expected_pass`` are
-    self-checks: the apply step surfaces any disagreement with the stored
-    evidence rather than trusting the manifest blindly.
+    checked against the parsed log before the apply step writes any evidence.
 
     When ``operative_rule`` and ``prompt_text`` are set, ``apply_manifest``
     runs the D4 prompt-leak check and overrides ``admissibility_state`` to
@@ -309,10 +303,9 @@ def _validate_d4_fields(manifest: tuple[ScreenManifestEntry, ...]) -> None:
 
 @dataclass(frozen=True)
 class BackfillReport:
-    """Outcome of a manifest apply: what was ingested + any audit mismatches."""
+    """Entries ingested or skipped during a successful manifest apply."""
 
     ingested: tuple[ScreenIngestResult, ...]
-    mismatches: tuple[str, ...]  # human-readable audit disagreements (empty == clean)
     # Entries whose screen task was already in the store (#430): a re-run
     # against a live store is the normal case once the manifest has grown,
     # and it must reach the new entries instead of refusing at the first old one.
@@ -326,44 +319,54 @@ def apply_manifest(
     manifest: tuple[ScreenManifestEntry, ...] = BATCH1_MANIFEST,
     parse: Callable[[Path], ParsedEvalLog] = parse_eval_log,
 ) -> BackfillReport:
-    """Ingest every manifest entry into the screen store, auditing against expectations.
+    """Check every new manifest entry against its log before ingesting any entry.
 
     ``parse`` is injectable so callers/tests can supply already-parsed logs
-    without the optional ``[inspect]`` extra or the private log tree. Each
-    ingest's skill_name and pass count are checked against the manifest's
-    ``expected_*``; disagreements are collected (not silently swallowed) so a
-    stale manifest or a surprising log surfaces rather than corrupting p0.
+    without the optional ``[inspect]`` extra or the private log tree.
 
     Every entry's D4 fields are validated BEFORE anything is written, so a
     half-specified entry anywhere in the manifest refuses the whole apply rather
     than leaving earlier entries persisted behind a later failure.
 
     :raises ScreenManifestError: an entry carries exactly one of
-        ``operative_rule`` / ``prompt_text`` (#395 criterion 2).
+        ``operative_rule`` / ``prompt_text``, or a new log has the wrong
+        skill or pass count.
+    :raises ScreenIngestError: a new log fails screen validation.
     :raises FileNotFoundError: a manifest path is absent under ``screens_root``.
     """
     _validate_d4_fields(manifest)
 
-    ingested: list[ScreenIngestResult] = []
-    mismatches: list[str] = []
     skipped: list[str] = []
+    pending: dict[str, tuple[ScreenManifestEntry, str, ParsedEvalLog]] = {}
     for entry in manifest:
         path = screens_root / entry.rel_path
         if not path.is_file():
             raise FileNotFoundError(f"manifest log not found: {path}")
         parsed = parse(path)
 
-        # #430: an entry already in the store is skipped, not refused. The
-        # writer's own guard decides (same derivation of screen_run_id), so a
-        # re-run cannot double-ingest; it reports what it left alone.
-        existing_id = derived_screen_run_id(parsed.task_id)
-        if get_screen_run_by_id(conn, existing_id) is not None:
-            skipped.append(f"{entry.rel_path}: already ingested as {existing_id}")
+        screen_run_id = derived_screen_run_id(parsed.task_id)
+        already_ingested = f"{entry.rel_path}: already ingested as {screen_run_id}"
+        if get_screen_run_by_id(conn, screen_run_id) is not None:
+            skipped.append(already_ingested)
             continue
 
-        # --- D4 prompt-leak check (when manifest supplies the inputs) ---------
-        # D4 hit -> inadmissible ruling. Not an audit mismatch (mismatches =
-        # manifest-vs-log only); CLI treats mismatches as backfill failure.
+        skill_name, outcomes = validate_screen_log(parsed)
+        if skill_name != entry.expected_skill:
+            raise ScreenManifestError(
+                f"{entry.rel_path}: skill {skill_name!r} != expected {entry.expected_skill!r}"
+            )
+        n_pass = sum(outcomes)
+        if n_pass != entry.expected_pass:
+            raise ScreenManifestError(
+                f"{entry.rel_path}: {n_pass} passing epochs != expected {entry.expected_pass}"
+            )
+        if screen_run_id in pending:
+            skipped.append(already_ingested)
+            continue
+        pending[screen_run_id] = (entry, _sha256_file(path), parsed)
+
+    ingested: list[ScreenIngestResult] = []
+    for entry, source_eval_sha256, parsed in pending.values():
         admissibility = entry.admissibility_state
         reason = entry.inadmissibility_reason
         # #395 criterion 2: coded marker so "never checked" != "checked clean".
@@ -383,26 +386,14 @@ def apply_manifest(
 
         result = write_screen_evidence(
             parsed=parsed,
-            source_eval_sha256=_sha256_file(path),
+            source_eval_sha256=source_eval_sha256,
             admissibility_state=admissibility,
             inadmissibility_reason=reason,
             d4_check_state=d4_state,
             conn=conn,
         )
         ingested.append(result)
-        if result.skill_name != entry.expected_skill:
-            mismatches.append(
-                f"{entry.rel_path}: skill {result.skill_name!r} != expected "
-                f"{entry.expected_skill!r}"
-            )
-        if result.n_pass != entry.expected_pass:
-            mismatches.append(
-                f"{entry.rel_path}: {result.n_pass} passing epochs != expected "
-                f"{entry.expected_pass}"
-            )
-    return BackfillReport(
-        ingested=tuple(ingested), mismatches=tuple(mismatches), skipped=tuple(skipped)
-    )
+    return BackfillReport(ingested=tuple(ingested), skipped=tuple(skipped))
 
 
 # convenience re-export so callers backfill + read p0 from one module

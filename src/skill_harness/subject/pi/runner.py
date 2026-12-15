@@ -342,6 +342,12 @@ def _run_one_epoch(
             expected_thinking_level=spec.thinking_level,
         )
     )
+    if report.status != "success":
+        raise EpochExecutionError(
+            f"{condition} epoch {epoch} reported runtime status {report.status!r} "
+            "despite exit code 0; an incomplete epoch is apparatus failure, "
+            "so the pair is refused before any evidence is assembled"
+        )
     return sample, report.session_id
 
 
