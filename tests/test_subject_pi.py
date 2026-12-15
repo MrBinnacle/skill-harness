@@ -497,9 +497,34 @@ def test_parse_full_exposed_not_invoked(
     assert sample.invoked_skill is False
 
 
-@pytest.mark.parametrize("role", ["system", "developer", None])
+def test_parse_full_exposure_ignores_whitespace_around_card_description(
+    tmp_path: Path, skill_dir: Path, baseline_dir: Path
+) -> None:
+    padded = _listing("rebase-trap", f"\n      {SKILL_DESCRIPTION}\n    ", skill_dir / "SKILL.md")
+    capture = make_epoch_dir(
+        tmp_path,
+        "padded",
+        exposed=False,
+        invoked=False,
+        skill_dir=skill_dir,
+        roster=["baseline-skill", "rebase-trap"],
+        request_payload=_payload(padded),
+    )
+    sample, _ = parse_epoch(
+        _spec(
+            capture,
+            "full",
+            skill_dir=skill_dir,
+            baseline_dir=baseline_dir,
+            pin=_pin(tmp_path, baseline_dir),
+        )
+    )
+    assert sample.exposed_skill is True
+
+
+@pytest.mark.parametrize("carrier", ["system", "developer", "text", "input_text"])
 def test_parse_exposure_from_escaped_native_card(
-    role: str | None, tmp_path: Path, baseline_dir: Path
+    carrier: str, tmp_path: Path, baseline_dir: Path
 ) -> None:
     name = "dead&predicate"
     description = 'A predicate that didn\'t fire & contains "value" < 3.'
@@ -511,9 +536,9 @@ def test_parse_exposure_from_escaped_native_card(
     )
     listing = _listing(name, description, skill_dir / "SKILL.md")
     payload: dict[str, object] = (
-        {"system": [{"type": "text", "text": listing}]}
-        if role is None
-        else {"messages": [{"role": role, "content": listing}]}
+        {"messages": [{"role": carrier, "content": listing}]}
+        if carrier in ("system", "developer")
+        else {"system": [{"type": carrier, "text": listing}]}
     )
     capture = make_epoch_dir(
         tmp_path,
@@ -631,12 +656,21 @@ def _malformed_payload(case: str, skill_dir: Path, baseline_dir: Path) -> dict[s
         return {"system": "You are an assistant.", "messages": [{"role": 7, "content": "x"}]}
     if case == "empty field":
         return _payload(_listing("baseline-skill", " ", baseline_dir / "SKILL.md"))
+    if case == "non-string system text":
+        return {"system": [{"type": "text", "text": 7}], "messages": [user]}
     edits = {
+        "unclosed listing": [("</available_skills>", "")],
         "listing attribute": [("<available_skills>", '<available_skills id="1">')],
         "listing stray text": [("<available_skills>", "<available_skills>stray")],
+        "undefined entity": [("</name>", " &bogus;</name>")],
         "card tag": [("<skill>", "<card>"), ("</skill>", "</card>")],
         "card attribute": [("<skill>", '<skill id="1">')],
+        "card stray text": [("<skill>", "<skill>junk")],
+        "card tail text": [("</skill>", "</skill>junk")],
         "field order": [("description>", "@>"), ("location>", "description>"), ("@>", "location>")],
+        "field attribute": [("<name>", '<name id="1">')],
+        "nested field element": [("</location>", "<x/></location>")],
+        "field tail text": [("</name>", "</name>junk")],
     }[case]
     for old, new in edits:
         card = card.replace(old, new)
@@ -647,13 +681,21 @@ def _malformed_payload(case: str, skill_dir: Path, baseline_dir: Path) -> dict[s
     ("case", "refusal"),
     [
         ("two listings", "ambiguous skill listing"),
+        ("unclosed listing", "ambiguous skill listing"),
         ("listing attribute", "malformed skill listing"),
         ("listing stray text", "malformed skill listing"),
+        ("undefined entity", "malformed skill listing"),
         ("card tag", "malformed skill card"),
         ("field order", "malformed skill card"),
         ("card attribute", "malformed skill card"),
+        ("card stray text", "malformed skill card"),
+        ("card tail text", "malformed skill card"),
+        ("field attribute", "malformed skill card"),
+        ("nested field element", "malformed skill card"),
+        ("field tail text", "malformed skill card"),
         ("empty field", "ambiguous skill card"),
         ("unreadable system part", "unreadable system text"),
+        ("non-string system text", "unreadable system text"),
         ("system without text blocks", "unreadable system text"),
         ("messages not a list", "unreadable messages"),
         ("message without role", "message without a role"),
@@ -740,13 +782,19 @@ def test_parse_refuses_treatment_without_description(
         )
 
 
-@pytest.mark.parametrize("source", ["user prompt", "system prose", "another skill card"])
+@pytest.mark.parametrize(
+    "source", ["user prompt", "user input_text part", "system prose", "another skill card"]
+)
 def test_parse_null_refuses_copied_description(
     source: str, tmp_path: Path, skill_dir: Path, baseline_dir: Path
 ) -> None:
     if source == "user prompt":
         payload = _payload("Do the task.")
         payload["messages"] = [{"role": "user", "content": SKILL_DESCRIPTION}]
+    elif source == "user input_text part":
+        payload = _payload("Do the task.")
+        part = {"type": "input_text", "text": SKILL_DESCRIPTION}
+        payload["messages"] = [{"role": "user", "content": [part]}]
     elif source == "system prose":
         payload = _payload(f"You are an assistant.\n{SKILL_DESCRIPTION}")
     else:
