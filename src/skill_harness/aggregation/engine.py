@@ -263,7 +263,10 @@ def aggregate_skill(
     # ------------------------------------------------------------------
     # Fit: only on keys that have >= 1 admissible observation
     # ------------------------------------------------------------------
-    keys_with_data = [k for k in all_keys if clause_axis_observations.get(k)]
+    # The bootstrap consumes draws in input order. With unequal sample counts,
+    # a fixed seed alone cannot keep the draws aligned with each clause.
+    ordered_keys = sorted(all_keys)
+    keys_with_data = [k for k in ordered_keys if clause_axis_observations.get(k)]
     obs_inputs = [
         ClauseObservations(
             clause_id=k[0],
@@ -298,7 +301,7 @@ def aggregate_skill(
     }
     unmeasured_breakdown: dict[str, int] = defaultdict(int)
 
-    for key in sorted(all_keys):  # deterministic ordering
+    for key in ordered_keys:
         clause_id, axis = key
         obs_list = clause_axis_observations.get(key, [])
         n = len(obs_list)
