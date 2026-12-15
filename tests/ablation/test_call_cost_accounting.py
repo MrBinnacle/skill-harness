@@ -13,6 +13,7 @@ The warmup costs more than any lost sample, so a repair that compares evidence w
 from __future__ import annotations
 
 import math
+import sqlite3
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
@@ -34,9 +35,13 @@ from skill_harness.ablation.subject import (
     project_call_cost,
 )
 from skill_harness.cli.main import _check_daily_cap, _DailyCapExceededError
-from skill_harness.storage.migrations import open_evidence, open_runtime
+from skill_harness.storage.migrations import open_db, open_evidence, open_runtime
 from skill_harness.storage.models import CostLedgerWrite
 from skill_harness.storage.repositories.runtime.cost_ledger import insert_cost_ledger_entry
+from skill_harness.storage.repositories.runtime.run_budget import (
+    get_run_budget_by_id,
+    update_run_budget_spend,
+)
 from skill_harness.storage.transaction import writer_transaction
 from tests.ablation.test_resume_frozen_plan import (
     _CLAUSE_A1,
@@ -53,6 +58,8 @@ _OUTPUT_TOKENS = 20
 _ARM_MODEL = "claude-sonnet-4-6"
 # Call 0 is the warmup, so call 2 is the second recorded sample.
 _LOST_CALL = 2
+# A failed call's cost is never recorded as zero; the error names it unknown.
+_UNKNOWN_COST_FAILURE = "subject_call_failed (cost of the failed attempts unknown): "
 
 
 def _input_tokens(call: int) -> int:
@@ -167,6 +174,13 @@ class _BillingStore(_Store):
         row = self.runtime_row("SELECT state, error FROM run_progress WHERE run_id = ?", run_id)
         assert row is not None
         return row
+
+    def aborted_at(self, run_id: str) -> str | None:
+        row = self.runtime_row("SELECT aborted_at FROM run_budget WHERE run_id = ?", run_id)
+        assert row is not None
+        value = row[0]
+        assert value is None or isinstance(value, str)
+        return value
 
     def runtime_rows(self, run_id: str) -> tuple[Any, ...]:
         rt = open_runtime(self.runtime)
@@ -339,6 +353,7 @@ class TestBudgetAbort:
         run_id = store.run_id()
 
         assert store.progress(run_id)[0] == "aborted_budget"
+        assert store.aborted_at(run_id) is not None
         _assert_every_call_accounted(store, run_id, _FROZEN_MODEL)
 
         lost = _call_usd(_FROZEN_MODEL, _LOST_CALL)
@@ -379,7 +394,10 @@ class TestOtherTerminalPaths:
             result = store.fresh()
 
         assert result.exit_code in (0, 2), result.output
-        _assert_every_call_accounted(store, store.run_id(), _FROZEN_MODEL)
+        run_id = store.run_id()
+        assert store.progress(run_id)[0] == "completed"
+        assert store.aborted_at(run_id) is None
+        _assert_every_call_accounted(store, run_id, _FROZEN_MODEL)
 
     def test_a_failed_subject_call_ends_the_run_failed_and_reconciled(
         self, store: _BillingStore
@@ -393,7 +411,8 @@ class TestOtherTerminalPaths:
 
         state, error = store.progress(run_id)
         assert state == "failed"
-        assert error is not None and error.startswith("subject_call_failed")
+        assert error is not None and error.startswith(_UNKNOWN_COST_FAILURE)
+        assert store.aborted_at(run_id) is None
         _assert_every_call_accounted(store, run_id, _FROZEN_MODEL)
 
         calls = store.billed_calls
@@ -447,7 +466,7 @@ class TestDeclaredArmPath:
 
         state, error = store.progress(run_id)
         assert state == "failed"
-        assert error is not None and error.startswith("subject_call_failed")
+        assert error is not None and error.startswith(_UNKNOWN_COST_FAILURE)
         _assert_every_call_accounted(store, run_id, _ARM_MODEL)
 
 
@@ -594,5 +613,61 @@ def test_a_failed_call_on_resume_ends_the_run_failed_and_reconciled(
     assert isinstance(result.exception, SubjectCallError), result.output
     state, error = store.progress(run_id)
     assert state == "failed"
-    assert error is not None and error.startswith("subject_call_failed")
+    assert error is not None and error.startswith(_UNKNOWN_COST_FAILURE)
     _assert_every_call_accounted(store, run_id, _FROZEN_MODEL)
+
+
+def test_the_warmup_budget_write_loses_no_concurrent_increment(store: _BillingStore) -> None:
+    """A second runtime writer between the warmup's budget read and write keeps its increment.
+
+    The writer tries to take the write lock at that point without waiting. If the
+    warmup holds its read and write in one transaction, the writer is refused and
+    adds its increment after the run; otherwise it commits at once, and the warmup's
+    stale read would overwrite it.
+    """
+    intrusion = 0.25
+    committed: list[bool] = []
+    original = update_run_budget_spend
+
+    def concurrent_increment(run_id: str) -> None:
+        other = open_db(store.runtime)
+        try:
+            other.execute("PRAGMA busy_timeout = 0")
+            with writer_transaction(other):
+                budget = get_run_budget_by_id(other, run_id)
+                assert budget is not None
+                update_run_budget_spend(
+                    other,
+                    run_id,
+                    tokens_spent_in=budget["tokens_spent_in"],
+                    tokens_spent_out=budget["tokens_spent_out"],
+                    cache_write_in=budget["cache_write_in"],
+                    cache_read_in=budget["cache_read_in"],
+                    usd_spent=budget["usd_spent"] + intrusion,
+                    last_updated="2026-12-15T00:00:00+00:00",
+                )
+        finally:
+            other.close()
+
+    def warmup_write(conn: sqlite3.Connection, run_id: str, **kwargs: Any) -> None:
+        if not committed:
+            try:
+                concurrent_increment(run_id)
+                committed.append(True)
+            except sqlite3.OperationalError as exc:
+                assert "locked" in str(exc)
+                committed.append(False)
+        original(conn, run_id, **kwargs)
+
+    with patch.object(runner_module, "update_run_budget_spend", warmup_write):
+        result = store.fresh()
+    assert result.exit_code in (0, 2), result.output
+    assert len(committed) == 1
+    run_id = store.run_id()
+    if not committed[0]:
+        concurrent_increment(run_id)
+
+    warmup = _call_usd(_FROZEN_MODEL, 0)
+    assert store.budget_usd(run_id) == pytest.approx(
+        store.evidence_usd(run_id) + warmup + intrusion, abs=_EPS
+    )
