@@ -1186,7 +1186,7 @@ def _execute_ablation_run(
     """
     from skill_harness.ablation.operator import AblationOperator
     from skill_harness.ablation.render import ConditionRenderer
-    from skill_harness.ablation.runner import AblationRunner
+    from skill_harness.ablation.runner import AblationRunner, ResumeRefusedError
     from skill_harness.ablation.subject import make_subject_client
 
     with StorageContext(evidence_db, runtime_db) as ctx:
@@ -1241,6 +1241,8 @@ def _execute_ablation_run(
                     subject_model=subject_model,
                     ratification_path=plan.ratification_path,
                 )
+            except ResumeRefusedError as exc:
+                raise click.ClickException(f"Cannot resume: {exc}") from exc
             except RatificationError as exc:
                 raise click.ClickException(
                     f"Cannot resume run {plan.run_id!r}: its frozen ratification record "
