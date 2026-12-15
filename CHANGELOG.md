@@ -84,6 +84,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `docs/assurance/release-gate-bypass-red-835.md` records the new tests
   against the pre-fix gate: 66 fail there and pass after the fix.
 
+### Fixed
+
+- **`run ablation --resume` holds the cap the run froze (#916).** A resume
+  checked spend against the `--max-usd` of that invocation, and it refused only a
+  completed run. An operator could raise `hard_cap_usd` in the ratification
+  record, or in a copy of it with the same RAT id, and resume past the frozen
+  cap. A budget-aborted run could also resume and spend again. Before any write
+  or call, the resume now refuses a run in a terminal state (`completed`,
+  `failed` or `aborted_budget`). It also refuses a run with no `run_budget` row,
+  and a `--max-usd` above the run's frozen `hard_cap_usd`. The abort message
+  "a resume cannot raise this cap" is now true.
+
 ## [0.4.0] - 2026-10-23
 
 This section records the user-visible changes since v0.3.0. Internal test, CI

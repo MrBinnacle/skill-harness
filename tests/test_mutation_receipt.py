@@ -278,3 +278,51 @@ def test_prose_companion_names_the_digest_its_receipt_attests(
         f" was not, so the document a reader trusts describes a tree that no longer"
         f" exists. Update the prose to match {receipt_path.name}."
     )
+
+
+def test_recorded_module_file_uses_the_placeholder_root_inside_the_tree(
+    tmp_path: Path,
+) -> None:
+    tree = tmp_path / "M-1"
+    inside = tree / "src" / "skill_harness" / "cli" / "main.py"
+    outside = tmp_path / "elsewhere" / "main.py"
+
+    assert (
+        MODULE._recorded_module_file(str(inside), tree)
+        == "<temporary worktree root>/M-1/src/skill_harness/cli/main.py"
+    )
+    assert MODULE._recorded_module_file(str(outside), tree) == str(outside)
+
+
+def test_run_case_records_module_file_without_the_temporary_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mutant = MODULE.Mutant(
+        "M-T",
+        "obligation",
+        "description",
+        "pkg/mod.py",
+        "pkg.mod",
+        "VALUE = 1",
+        "VALUE = 2",
+        ("tests/test_mod.py",),
+    )
+    tree = tmp_path / mutant.mutant_id
+    (tree / "pkg").mkdir(parents=True)
+    (tree / mutant.target).write_text("VALUE = 1\n", encoding="utf-8")
+
+    def fake_run(argv: list[str], **_: Any) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.CompletedProcess(argv, 0, b"", b"")
+
+    monkeypatch.setattr(MODULE.subprocess, "run", fake_run)
+    monkeypatch.setattr(MODULE, "_git", lambda *a, **k: "0" * 40)
+    monkeypatch.setattr(MODULE, "_module_file", lambda root, module: str(root / mutant.target))
+    outcomes = iter([(0, "1 passed"), (1, "FAILED tests/test_mod.py::t - x\n1 failed")])
+    monkeypatch.setattr(MODULE, "_run_pytest", lambda root, sel: next(outcomes))
+
+    result = MODULE.run_case(mutant, "0" * 40, tmp_path)
+
+    assert result.verdict == "KILLED"
+    expected = "<temporary worktree root>/M-T/pkg/mod.py"
+    assert result.clean["module_file"] == expected
+    assert result.mutant["module_file"] == expected

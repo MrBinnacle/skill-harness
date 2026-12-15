@@ -7,9 +7,13 @@
 **Pinned by content, not by commit:** `src/skill_harness/subject/pi/launcher.py`
 at `sha256:e2c59a26358834052978e07f58ebb66f69dd98105a74f33ed9331e27730bad7e` and
 `src/skill_harness/subject/pi/parser.py` at
-`sha256:f6d6f070736a7af2308cff48ddb9baed79d188aab93be2dec5a049f036c80f36`.
-**Commit at generation:** `128c71e` — informational only; currency is checked
+`sha256:d6c1c3e75ecd03f7911c3d235c84dffe98ef19ada40a297c4c71393be405d15e`.
+**Commit at generation:** `6a1079b` — informational only; currency is checked
 against the digests above by `tests/test_mutation_receipt.py`.
+
+**Regenerated 2026-12-12.** The registered detectors still killed each named
+mutant against the source at `6a1079b`. Every clean baseline passed first.
+The JSON records module paths relative to the temporary worktree root.
 
 **Regenerated 2026-09-09** after the driver-wiring arc (`b19793c`) moved
 launcher.py (`dc4b7656254f` to `e2c59a26358834`): all three mutants re-run,
