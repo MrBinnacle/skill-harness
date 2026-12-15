@@ -1242,3 +1242,47 @@ def test_format_d4_leak_reason_keeps_the_prefix_and_names_both_lists() -> None:
     parsed = dict(pair.split("=", 1) for pair in pairs)
     assert parsed["hit"].split(",") == ["RELEASING.md"]
     assert parsed["searched"].split(",") == ["prompt", "RELEASING.md"]
+
+
+def test_cli_backfill_execute_refuses_a_mismatched_log_without_writing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#893 at the command a user runs: a log that disagrees with the manifest exits 1
+    with an `Error:` diagnostic, not a traceback, and the store keeps no rows."""
+    root = _fake_tree(tmp_path)
+    mismatched = BATCH1_MANIFEST[-1]
+
+    def fake_parse(path: Path) -> ParsedEvalLog:
+        entry = next(e for e in BATCH1_MANIFEST if path == root / e.rel_path)
+        passed = 3 - entry.expected_pass if entry is mismatched else entry.expected_pass
+        scores = [1.0] * passed + [0.0] * (3 - passed)
+        return make_screen_log(*scores, skill_name=entry.expected_skill, task_id=path.name)
+
+    kwdefaults = apply_manifest.__kwdefaults__
+    assert kwdefaults is not None
+    monkeypatch.setitem(kwdefaults, "parse", fake_parse)
+    db = tmp_path / "evidence.db"
+
+    res = CliRunner().invoke(
+        cli,
+        [
+            "screen",
+            "backfill",
+            "--execute",
+            "--screens-root",
+            str(root),
+            "--evidence-db",
+            str(db),
+            "--runtime-db",
+            str(tmp_path / "runtime.db"),
+        ],
+    )
+
+    assert res.exit_code == 1, res.output
+    assert "Error:" in res.output
+    assert not isinstance(res.exception, (ScreenManifestError, ScreenIngestError))
+    c = open_evidence(db)
+    try:
+        assert c.execute("SELECT COUNT(*) FROM screen_runs").fetchone()[0] == 0
+    finally:
+        c.close()
