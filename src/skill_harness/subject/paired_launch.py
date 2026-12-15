@@ -60,6 +60,7 @@ from pydantic import BaseModel, ConfigDict
 from skill_harness.oc.gate2 import Gate2Design, MMESpec
 from skill_harness.oracles.calibration.cost_projection import project_pair_usd
 from skill_harness.ratification import RatRecord, check_execute_ratification, parse_rat_record
+from skill_harness.subject.inspect_adapter import SPLIT_ORACLE, Oracle
 
 __all__ = [
     "ANTHROPIC_KEY_ENV",
@@ -720,6 +721,7 @@ def preflight_sized_run(
     *,
     ratification_path: Path,
     bare_model: str,
+    oracle: Oracle,
     input_tokens_per_pair: float,
     output_tokens_per_pair: float,
     evidence_db: Path | None = None,
@@ -740,6 +742,9 @@ def preflight_sized_run(
 
     :param ratification_path: Path to the RATIFIED record.
     :param bare_model: Bare pricing-table subject name.
+    :param oracle: The oracle the run's tasks are built with, the value passed
+        to ``build_paired_tasks``. It must be the split oracle exactly when the
+        record registers ``outcome_type: invariant``.
     :param input_tokens_per_pair: Re-measured input tokens per pair, both arms,
         all classes.
     :param output_tokens_per_pair: Re-measured output tokens per pair.
@@ -764,6 +769,7 @@ def preflight_sized_run(
         raise PairedLaunchRefusal(f"execute gate refused: {gate.reason} - {gate.detail}")
 
     design = design_from_record(record)
+    _check_oracle_binding(record, oracle)
 
     # #421: print prior measurements before the cost line so the launcher sees
     # the ceiling at zero cost. Printing is the check; refusal is not proposed.
@@ -845,6 +851,23 @@ def preflight_sized_run(
         n_pairs=design.n_pairs,
     )
     return record, design, config, worst_case
+
+
+def _check_oracle_binding(record: RatRecord, oracle: Oracle) -> None:
+    """Refuse, before spend, a run whose oracle cannot produce what the record registers (#611)."""
+    if (record.outcome_type == "invariant") != (oracle == SPLIT_ORACLE):
+        raise PairedLaunchRefusal(
+            f"{record.rat_id} registers outcome_type {record.outcome_type!r} and the run's "
+            f"oracle is {oracle!r}. outcome_type 'invariant' and oracle {SPLIT_ORACLE!r} "
+            f"require each other: only the split oracle logs both registered scores, and a "
+            f"split log is not the single score the record would otherwise register."
+        )
+    if record.outcome_type == "invariant" and None in (record.hazard_action, record.hazard_floor):
+        raise PairedLaunchRefusal(
+            f"{record.rat_id} registers outcome_type 'invariant' without hazard_action and "
+            f"hazard_floor. Gate-2 refuses a trap-discipline read without them after the "
+            f"run has spent (#421)."
+        )
 
 
 def runner_config_payload(config: PairedRunnerConfig) -> dict[str, Any]:

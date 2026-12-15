@@ -168,6 +168,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `completion_arg` is refused without the split mode and required with it.
   The standalone `completion_oracle` mode is removed; no caller passed it.
 
+- **`preflight_sized_run` refuses a run its record cannot score, before spend
+  (#611).** Preflight never saw the oracle, so a record registering
+  `outcome_type: invariant` launched with a single-scorer task, and a record
+  without the hazard fields launched too. Gate-2 refused both only after the
+  run had spent. Preflight now takes the run's `oracle` as a required
+  argument. It refuses when `outcome_type: invariant` and the split oracle do
+  not appear together, and when an invariant record lacks `hazard_action` or
+  `hazard_floor`. Both refusals come before the API key is read.
+
 ## [0.4.0] - 2026-10-23
 
 This section records the user-visible changes since v0.3.0. Internal test, CI

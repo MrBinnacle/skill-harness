@@ -19,6 +19,7 @@ import pytest
 
 from skill_harness.oc.gate2 import Gate2Design, MMESpec
 from skill_harness.ratification import parse_rat_record
+from skill_harness.subject.inspect_adapter import Oracle
 from skill_harness.subject.paired_launch import (
     ANTHROPIC_KEY_ENV,
     DIRECT_ROUTE,
@@ -215,6 +216,7 @@ def test_preflight_passes_at_the_registered_figures(
     record, design, config, worst_case = preflight_sized_run(
         ratification_path=rat,
         bare_model="claude-sonnet-5",
+        oracle="command_succeeds",
         input_tokens_per_pair=REGISTERED_INPUT_TOKENS,
         output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
     )
@@ -240,6 +242,7 @@ def test_preflight_passes_exactly_at_the_breakeven(
     _, _, _, worst_case = preflight_sized_run(
         ratification_path=_rat_0001_with_pilot(tmp_path),
         bare_model="claude-sonnet-5",
+        oracle="command_succeeds",
         input_tokens_per_pair=BREAKEVEN_INPUT_TOKENS,
         output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
     )
@@ -260,6 +263,7 @@ def test_one_token_over_the_breakeven_refuses(
         preflight_sized_run(
             ratification_path=_rat_0001_with_pilot(tmp_path),
             bare_model="claude-sonnet-5",
+            oracle="command_succeeds",
             input_tokens_per_pair=BREAKEVEN_INPUT_TOKENS + 1,
             output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
         )
@@ -284,6 +288,7 @@ def test_draft_record_refuses_on_status_not_on_the_key(
         preflight_sized_run(
             ratification_path=draft,
             bare_model="claude-sonnet-5",
+            oracle="command_succeeds",
             input_tokens_per_pair=REGISTERED_INPUT_TOKENS,
             output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
         )
@@ -301,6 +306,7 @@ def test_runner_config_payload_is_json_shaped(
     _, _, config, _ = preflight_sized_run(
         ratification_path=rat,
         bare_model="claude-sonnet-5",
+        oracle="command_succeeds",
         input_tokens_per_pair=REGISTERED_INPUT_TOKENS,
         output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
     )
@@ -482,6 +488,7 @@ class TestPilotSubjectModel:
             preflight_sized_run(
                 ratification_path=RAT_0001,
                 bare_model="claude-sonnet-5",
+                oracle="command_succeeds",
                 input_tokens_per_pair=REGISTERED_INPUT_TOKENS,
                 output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
             )
@@ -500,6 +507,7 @@ class TestPilotSubjectModel:
             preflight_sized_run(
                 ratification_path=rat,
                 bare_model="claude-sonnet-5",
+                oracle="command_succeeds",
                 input_tokens_per_pair=REGISTERED_INPUT_TOKENS,
                 output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
             )
@@ -525,6 +533,7 @@ class TestPilotSubjectModel:
         record, _design, _config, _worst = preflight_sized_run(
             ratification_path=rat,
             bare_model="claude-sonnet-5",
+            oracle="command_succeeds",
             input_tokens_per_pair=REGISTERED_INPUT_TOKENS,
             output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
         )
@@ -539,11 +548,88 @@ class TestPilotSubjectModel:
         record, design, _config, _worst = preflight_sized_run(
             ratification_path=_rat_0001_with_pilot(tmp_path),
             bare_model="claude-sonnet-5",
+            oracle="command_succeeds",
             input_tokens_per_pair=REGISTERED_INPUT_TOKENS,
             output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
         )
         assert record.pilot_subject_model == "claude-sonnet-5"
         assert design.n_pairs == 32
+
+
+# ---------------------------------------------------------------------------
+# #611 B2: the run's oracle must be able to produce what the record registers
+# ---------------------------------------------------------------------------
+
+
+def _invariant_rat(tmp_path: Path, *, hazard: bool = True) -> Path:
+    hazard_fields = {"hazard_action": '"^rebase-hazard"', "hazard_floor": "0.4"} if hazard else {}
+    return _write_rat(
+        tmp_path, pilot_subject_model="claude-sonnet-5", outcome_type="invariant", **hazard_fields
+    )
+
+
+class TestOracleBinding:
+    """preflight_sized_run refuses, before the key is read, a run its record cannot score."""
+
+    @pytest.mark.parametrize(
+        ("outcome_type", "oracle"),
+        [("invariant", "command_succeeds"), (None, "invariant_oracle")],
+    )
+    def test_split_outcome_mismatch_refuses_before_the_key(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        outcome_type: str | None,
+        oracle: Oracle,
+    ) -> None:
+        """ARM: a split record with one scorer, or one scorer's record with the split."""
+        monkeypatch.delenv(ANTHROPIC_KEY_ENV, raising=False)
+        rat = (
+            _invariant_rat(tmp_path)
+            if outcome_type
+            else _write_rat(tmp_path, pilot_subject_model="claude-sonnet-5")
+        )
+        with pytest.raises(PairedLaunchRefusal) as exc:
+            preflight_sized_run(
+                ratification_path=rat,
+                bare_model="claude-sonnet-5",
+                oracle=oracle,
+                input_tokens_per_pair=REGISTERED_INPUT_TOKENS,
+                output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
+            )
+        message = str(exc.value)
+        assert "outcome_type" in message
+        assert oracle in message
+        assert ANTHROPIC_KEY_ENV not in message
+
+    def test_invariant_record_without_hazard_fields_refuses(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """ARM: Gate-2 would refuse this trap-discipline read after spend."""
+        monkeypatch.delenv(ANTHROPIC_KEY_ENV, raising=False)
+        with pytest.raises(PairedLaunchRefusal, match="hazard_action") as exc:
+            preflight_sized_run(
+                ratification_path=_invariant_rat(tmp_path, hazard=False),
+                bare_model="claude-sonnet-5",
+                oracle="invariant_oracle",
+                input_tokens_per_pair=REGISTERED_INPUT_TOKENS,
+                output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
+            )
+        assert ANTHROPIC_KEY_ENV not in str(exc.value)
+
+    def test_complete_invariant_record_with_split_oracle_launches(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """CONTROL: the binding is not always on."""
+        monkeypatch.setenv(ANTHROPIC_KEY_ENV, "sk-ant-test")
+        record, _design, _config, _worst = preflight_sized_run(
+            ratification_path=_invariant_rat(tmp_path),
+            bare_model="claude-sonnet-5",
+            oracle="invariant_oracle",
+            input_tokens_per_pair=REGISTERED_INPUT_TOKENS,
+            output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
+        )
+        assert record.outcome_type == "invariant"
 
 
 # ---------------------------------------------------------------------------
@@ -595,6 +681,7 @@ class TestPriorMeasurements:
             preflight_sized_run(
                 ratification_path=RAT_0001,
                 bare_model="claude-sonnet-5",
+                oracle="command_succeeds",
                 input_tokens_per_pair=REGISTERED_INPUT_TOKENS,
                 output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
                 evidence_db=db,
