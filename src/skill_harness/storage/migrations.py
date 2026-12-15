@@ -565,8 +565,7 @@ def open_db(path: str | Path, *, _uri: bool = False) -> sqlite3.Connection:
     Every connection commits at ``synchronous = FULL`` (ADR 0003). In WAL mode
     FULL syncs the WAL at each commit, so a committed transaction survives power
     loss as far as the OS flush reaches stable storage; NORMAL survives only a
-    process crash. The setting is per connection and SQLite refuses to change it
-    inside a transaction, so it is fixed here rather than offered as a knob.
+    process crash.
 
     journal_mode=WAL is set OUTSIDE of any transaction — it is a persistent
     PRAGMA, so this matters on first open of the file.

@@ -3,7 +3,6 @@ connections with the expected PRAGMA settings applied.
 
 The structural enforcement of A23 PRAGMA scope requires:
   - foreign_keys = 1 (enabled) on every fresh connection
-  - synchronous = FULL on every connection, evidence and runtime (ADR 0003)
 """
 
 from __future__ import annotations
@@ -48,8 +47,6 @@ class TestForeignKeysPragma:
 
 
 class TestSynchronousPragma:
-    """ADR 0003: every connection, runtime included, commits at synchronous=FULL."""
-
     @pytest.mark.parametrize("opener", [open_evidence, open_runtime, open_db])
     def test_every_opener_is_full(
         self, tmp_path: Path, opener: Callable[[Path], sqlite3.Connection]
@@ -97,8 +94,6 @@ _CRASHING_WRITER = textwrap.dedent(
 def test_runtime_recovered_after_a_process_crash_keeps_every_commit_at_full(
     tmp_path: Path,
 ) -> None:
-    """A writer that dies through os._exit after three commits leaves a hot WAL;
-    the reopen that recovers it loses no committed row and still runs at FULL."""
     db = tmp_path / "rt.db"
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
     subprocess.run([sys.executable, "-c", _CRASHING_WRITER, str(db)], check=True, env=env)

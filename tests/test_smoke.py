@@ -139,8 +139,6 @@ def test_evidence_uses_synchronous_full(evidence_db: sqlite3.Connection) -> None
 
 
 def test_runtime_uses_synchronous_full(runtime_db: sqlite3.Connection) -> None:
-    """ADR 0003 supersedes A22: runtime holds financial records, so a committed
-    transaction must survive power loss. SQLite returns 2 for FULL."""
     value = runtime_db.execute("PRAGMA synchronous").fetchone()[0]
     assert value == 2, f"expected synchronous=FULL (2), got {value}"
 
