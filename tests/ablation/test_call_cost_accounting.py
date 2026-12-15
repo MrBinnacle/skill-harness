@@ -12,6 +12,7 @@ The warmup costs more than any lost sample, so a repair that compares evidence w
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
@@ -26,7 +27,12 @@ from skill_harness.ablation import runner as runner_module
 from skill_harness.ablation.arms import ArmSpec
 from skill_harness.ablation.reconciler import reconcile_run_cost
 from skill_harness.ablation.runner import AblationRunner, BudgetAbortedError
-from skill_harness.ablation.subject import SubjectCallError, SubjectClient, _estimate_usd
+from skill_harness.ablation.subject import (
+    SubjectCallError,
+    SubjectClient,
+    _estimate_usd,
+    project_call_cost,
+)
 from skill_harness.cli.main import _check_daily_cap, _DailyCapExceededError
 from skill_harness.storage.migrations import open_evidence, open_runtime
 from skill_harness.storage.models import CostLedgerWrite
@@ -65,6 +71,7 @@ class _BillingStore(_Store):
         self.billed_calls = 0
         self.billed_usd = 0.0
         self.fail_at: int | None = None
+        self.input_token_overrides: dict[int, int] = {}
 
     def make_client(self, model: str) -> SubjectClient:
         sdk = MagicMock()
@@ -72,7 +79,9 @@ class _BillingStore(_Store):
         def create(**_: Any) -> MagicMock:
             if self.billed_calls == self.fail_at:
                 raise SubjectCallError("injected provider refusal", transient=False)
-            input_tokens = _input_tokens(self.billed_calls)
+            input_tokens = self.input_token_overrides.get(
+                self.billed_calls, _input_tokens(self.billed_calls)
+            )
             self.billed_calls += 1
             self.billed_usd += _estimate_usd(model, input_tokens, 0, 0, _OUTPUT_TOKENS)
             response = MagicMock()
@@ -473,3 +482,117 @@ def test_a_ledger_above_the_evidence_is_refused_not_offset(store: _BillingStore)
     finally:
         ev.close()
         rt.close()
+
+
+def _doubles(target: Any, name: str, nth: int) -> Any:
+    original = getattr(target, name)
+    seen = 0
+
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        nonlocal seen
+        seen += 1
+        if seen == nth:
+            original(*args, **kwargs)
+        return original(*args, **kwargs)
+
+    return patch.object(target, name, wrapper)
+
+
+class TestLedgerAboveEvidence:
+    """A ledger above the evidence writes no negative row and never blocks a run's end."""
+
+    def _min_ledger_usd(self, store: _BillingStore, run_id: str) -> float:
+        row = store.runtime_row("SELECT MIN(usd) FROM cost_ledger WHERE run_id = ?", run_id)
+        assert row is not None
+        return float(row[0])
+
+    def test_completion_still_ends_the_run_and_names_the_discrepancy(
+        self, store: _BillingStore
+    ) -> None:
+        with _doubles(runner_module, "insert_cost_ledger_entry", _LOST_CALL):
+            result = store.fresh()
+
+        assert result.exit_code in (0, 2), result.output
+        run_id = store.run_id()
+        state, error = store.progress(run_id)
+        assert state == "completed"
+        assert error is not None and "exceeds" in error
+        assert self._min_ledger_usd(store, run_id) > 0
+
+    def test_an_abort_still_ends_the_run_and_raises_the_abort(self, store: _BillingStore) -> None:
+        with _doubles(runner_module, "insert_cost_ledger_entry", _LOST_CALL):
+            result = store.fresh(TestBudgetAbort._CAP)
+
+        assert "per-run budget exhausted" in result.output, result.output
+        run_id = store.run_id()
+        state, error = store.progress(run_id)
+        assert state == "aborted_budget"
+        assert error is not None and error.startswith("budget_exhausted;") and "exceeds" in error
+        assert self._min_ledger_usd(store, run_id) > 0
+
+    def test_a_resume_refuses_it_before_any_write_or_call(self, store: _BillingStore) -> None:
+        with (
+            _doubles(runner_module, "insert_cost_ledger_entry", _LOST_CALL),
+            _dies(runner_module, "insert_sample", nth=_LOST_CALL + 1),
+        ):
+            _crashed(store.fresh())
+        run_id = store.run_id()
+        before = store.runtime_rows(run_id)
+        calls = store.billed_calls
+
+        result = store.resume(run_id)
+
+        assert result.exit_code == 1
+        assert "Cannot resume" in result.output and "exceeds" in result.output
+        assert store.runtime_rows(run_id) == before
+        assert store.billed_calls == calls
+
+
+def test_a_lost_sample_cheaper_than_the_warmup_still_counts_at_the_resume_gate(
+    store: _BillingStore,
+) -> None:
+    """#917's headline case: the resume's first gate must see the lost sample.
+
+    Call 4 opens the second comparison. The cap admits that comparison on the
+    spend before call 4, and refuses it once call 4 is counted. Call 4 costs more
+    than a cent, so a cent-quantized cap fits between, and less than the warmup.
+    """
+    lost_call = 4
+    store.input_token_overrides[lost_call] = 2500
+    before_lost = sum(_call_usd(_FROZEN_MODEL, call) for call in range(lost_call))
+    lost = _estimate_usd(_FROZEN_MODEL, 2500, 0, 0, _OUTPUT_TOKENS)
+    assert 0.01 < lost < _call_usd(_FROZEN_MODEL, 0)
+    projection = 3 * project_call_cost(
+        model=_FROZEN_MODEL, estimated_input_tokens=512, estimated_output_tokens=512
+    )
+    cap_usd = math.ceil((before_lost + projection) * 100) / 100
+    assert cap_usd < before_lost + projection + lost
+    cap = f"{cap_usd:.2f}"
+    with _dies(runner_module, "insert_cost_ledger_entry", nth=lost_call):
+        _crashed(store.fresh(cap))
+    run_id = store.run_id()
+    calls = store.billed_calls
+
+    result = store.resume(run_id, cap)
+
+    assert "per-run budget exhausted" in result.output, result.output
+    assert store.billed_calls == calls
+    assert store.progress(run_id)[0] == "aborted_budget"
+    _assert_every_call_accounted(store, run_id, _FROZEN_MODEL)
+
+
+def test_a_failed_call_on_resume_ends_the_run_failed_and_reconciled(
+    store: _BillingStore,
+) -> None:
+    with _dies(runner_module, "insert_cost_ledger_entry", nth=_LOST_CALL):
+        _crashed(store.fresh())
+    run_id = store.run_id()
+    store.fail_at = store.billed_calls + 1
+
+    result = store.resume(run_id)
+
+    assert isinstance(result.exception, SubjectCallError), result.output
+    state, error = store.progress(run_id)
+    assert state == "failed"
+    assert error is not None and error.startswith("subject_call_failed")
+    _assert_every_call_accounted(store, run_id, _FROZEN_MODEL)

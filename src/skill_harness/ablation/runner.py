@@ -63,6 +63,7 @@ from skill_harness.ablation.path_c import (
     registered_thresholds,
 )
 from skill_harness.ablation.reconciler import (
+    LedgerExceedsEvidenceError,
     reconcile_run_cost,
     reconcile_run_cost_in_transaction,
 )
@@ -844,7 +845,10 @@ class AblationRunner:
         # crash between the evidence commit and the runtime commit cannot let the A42 hard
         # cap be overspent after resume.
         samples_collected = self._evidence_samples_collected(run_id)
-        reconcile_run_cost(self._evidence, self._runtime, run_id, self._subject_model_id)
+        try:
+            reconcile_run_cost(self._evidence, self._runtime, run_id, self._subject_model_id)
+        except LedgerExceedsEvidenceError as exc:
+            raise ResumeRefusedError(str(exc)) from exc
 
         # Build the expected plan
         clause_to_axis_map = {c.clause_id: c.axis for c in clauses}
@@ -1119,16 +1123,13 @@ class AblationRunner:
         counts = count_arm_samples_by_arm(self._evidence, run_id)
         unsampled = [arm.name for arm in arm_specs if counts.get(arm.name, 0) == 0]
         if unsampled:
-            failure_ts = self._now()
-            with writer_transaction(self._runtime):
-                update_run_progress(
-                    self._runtime,
-                    run_id,
-                    state="failed",
-                    samples_collected=samples_collected,
-                    last_heartbeat=failure_ts,
-                    error="declared_arm_never_sampled: " + ", ".join(unsampled),
-                )
+            self._end_run(
+                run_id,
+                "failed",
+                samples_collected,
+                self._now(),
+                error="declared_arm_never_sampled: " + ", ".join(unsampled),
+            )
             raise ArmNeverSampledError(run_id, unsampled)
 
         # Stamp completed_at exactly ONCE (A20 carve-out), as run_ablation does.
@@ -1624,22 +1625,9 @@ class AblationRunner:
         --strict`` could not see. Taking the exception explicitly makes the contract
         checkable at the call site.
         """
-        abort_ts = self._now()
-        with writer_transaction(self._runtime):
-            # #918: settle in the abort's own transaction, so an aborted run is never
-            # left short of its evidence and a crash here leaves the run as it was.
-            reconcile_run_cost_in_transaction(
-                self._evidence, self._runtime, run_id, self._subject_model_id
-            )
-            update_run_budget_aborted(self._runtime, run_id, abort_ts, abort_ts)
-            update_run_progress(
-                self._runtime,
-                run_id,
-                state="aborted_budget",
-                samples_collected=samples_collected,
-                last_heartbeat=abort_ts,
-                error="budget_exhausted",
-            )
+        self._end_run(
+            run_id, "aborted_budget", samples_collected, self._now(), error="budget_exhausted"
+        )
         raise exc
 
     def _handle_call_failure(
@@ -1672,12 +1660,19 @@ class AblationRunner:
 
         A crash leaves both or neither, so no run reaches a terminal state with its
         ledger or budget short of its evidence (#918), and the reconcile never
-        decides whether the run may resume.
+        decides whether the run may resume. A ledger above the evidence does not
+        stop the run from ending: the reconcile writes nothing for it, and the
+        discrepancy is appended to ``error``.
         """
         with writer_transaction(self._runtime):
-            reconcile_run_cost_in_transaction(
-                self._evidence, self._runtime, run_id, self._subject_model_id
-            )
+            try:
+                reconcile_run_cost_in_transaction(
+                    self._evidence, self._runtime, run_id, self._subject_model_id
+                )
+            except LedgerExceedsEvidenceError as exc:
+                error = f"{error}; {exc}" if error else str(exc)
+            if state == "aborted_budget":
+                update_run_budget_aborted(self._runtime, run_id, ts, ts)
             update_run_progress(
                 self._runtime,
                 run_id,
