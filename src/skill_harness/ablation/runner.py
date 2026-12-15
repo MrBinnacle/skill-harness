@@ -836,21 +836,19 @@ class AblationRunner:
         progress = get_run_progress_by_id(self._runtime, run_id)
         if progress is None:
             raise ValueError(f"Run {run_id!r} does not exist in runtime.run_progress")
-        if progress["state"] == "completed":
-            raise ResumeRefusedError(f"Run {run_id!r} is already completed")
         if progress["state"] not in _RESUMABLE_STATES:
             raise ResumeRefusedError(
                 f"Run {run_id!r} ended in state {progress['state']!r}; a resume never "
                 "spends on a run that has ended."
             )
-        frozen_budget = get_run_budget_by_id(self._runtime, run_id)
-        if frozen_budget is None:
+        budget = get_run_budget_by_id(self._runtime, run_id)
+        if budget is None:
             raise ResumeRefusedError(
                 f"Run {run_id!r} has no run_budget row, so the cap it froze is unknown."
             )
-        if max_usd > frozen_budget["hard_cap_usd"]:
+        if max_usd > budget["hard_cap_usd"]:
             raise ResumeRefusedError(
-                f"Run {run_id!r} froze hard_cap_usd ${frozen_budget['hard_cap_usd']:.2f}, and "
+                f"Run {run_id!r} froze hard_cap_usd ${budget['hard_cap_usd']:.2f}, and "
                 f"this resume names ${max_usd:.2f}. A resume cannot raise the frozen cap; to "
                 "spend more, start a fresh run under a newly ratified record."
             )
@@ -868,7 +866,6 @@ class AblationRunner:
         # runtime budget row to the evidence sum BEFORE re-entering the sampling loop.
         samples_collected = self._evidence_samples_collected(run_id)
         evidence_usd = self._evidence_usd_spent(run_id)
-        budget = frozen_budget
         if evidence_usd > budget["usd_spent"]:
             with writer_transaction(self._runtime):
                 update_run_budget_spend(
