@@ -299,6 +299,11 @@ def _strings(value: object) -> list[str]:
     return [value] if isinstance(value, str) else []
 
 
+def _names_root(text: str, root: Path) -> bool:
+    # A note quotes paths with !r, which doubles each Windows backslash.
+    return root.as_posix() in text.replace("\\\\", "/").replace("\\", "/")
+
+
 def _escape_mutant() -> Any:
     return MODULE.Mutant(
         "M-T",
@@ -351,7 +356,7 @@ def test_a_run_outside_its_worktree_still_fails_and_records_no_host_path(
         s
         for s in _strings(receipt)
         for root in (MODULE.REPO, Path.home(), tmp_path)
-        if str(root) in s
+        if _names_root(s, root)
     ]
     assert len(leaked) == 0, "the receipt records a host root"
 

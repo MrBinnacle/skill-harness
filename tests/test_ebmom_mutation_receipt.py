@@ -37,6 +37,11 @@ def _load() -> ModuleType:
 MODULE = _load()
 
 
+def _names_root(text: str, root: Path) -> bool:
+    # A note quotes paths with !r, which doubles each Windows backslash.
+    return root.as_posix() in text.replace("\\\\", "/").replace("\\", "/")
+
+
 def _run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, resolved: Path) -> Any:
     mutant = MODULE.MUTANTS[0]
     tree = tmp_path / "work" / mutant.mutant_id
@@ -75,6 +80,6 @@ def test_a_run_outside_its_worktree_still_fails_and_records_no_host_path(
     assert result.clean["module_file"] == "<repository root>/src/skill_harness/aggregation/fit.py"
     recorded = [*map(str, result.clean.values()), *result.notes]
     leaked = [
-        s for s in recorded for root in (MODULE.REPO, Path.home(), tmp_path) if str(root) in s
+        s for s in recorded for root in (MODULE.REPO, Path.home(), tmp_path) if _names_root(s, root)
     ]
     assert len(leaked) == 0, "the case records a host root"
