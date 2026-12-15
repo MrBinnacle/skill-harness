@@ -5,9 +5,15 @@
 **Generator:** `scripts/mutation_receipt.py --select 366`. **Machine-readable record:**
 `docs/assurance/confounded-status-mutation-receipt.json`.
 **Pinned by content, not by commit:** `src/skill_harness/aggregation/engine.py` at
-`sha256:2cdb46d63fab5f682c62ec9327635fdcaf1f07f98799538b4270d4e26cfd9363`.
-**Commit at generation:** `a8b906811185` — informational only; currency is checked against the
-digest above by `tests/test_mutation_receipt.py`. **Python:** 3.13.1.
+`sha256:e1a25f5ac59eff7574f674ec2018f84a2cf7fe038de2f6e985620db4eeae6dd4`.
+**Commit at generation:** `3b10e8fa630e`. **Python:** 3.13.17.
+`tests/test_mutation_receipt.py` checks the digest above. The commit identifies the run.
+
+On 2026-12-13 the engine began sorting clause keys before the bootstrap fit (#896).
+The two confound tests still killed all three mutants on the updated engine.
+The receipt was regenerated on 2026-12-15 after merging main, so the machine-readable
+record uses worktree-relative module paths (#942). The engine digest and all three verdicts
+were unchanged.
 
 Each case runs in its own git worktree at a fixed commit. Production is never mutated in place.
 `PYTHONPATH` pins every case to its own sources, because the editable install would otherwise
