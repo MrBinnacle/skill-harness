@@ -699,8 +699,6 @@ class TestResumeKeepsTheSkill:
 
 
 class TestResumeHoldsTheFrozenCap:
-    """#916: a resume spends under the cap the run froze, and never revives a terminal run."""
-
     def _aborted(self, store: _Store) -> tuple[Path, str]:
         small = store.write_record(f"{_RAT_ID}-small.md", _record_text(cap="0.01"))
         result = store.invoke(
@@ -782,6 +780,15 @@ class TestResumeHoldsTheFrozenCap:
         assert store.runtime_row(
             "SELECT hard_cap_usd FROM run_budget WHERE run_id = ?", run_id
         ) == (5.0,)
+
+    def test_a_completed_run_is_refused(self, store: _Store) -> None:
+        run_id = store.start_and_crash()
+        assert store.invoke(_SKILL_A, "--resume", run_id).exit_code in (0, 2)
+        before = store.spend_state(run_id)
+
+        result = store.invoke(_SKILL_A, "--resume", run_id)
+
+        self._refused(store, result, run_id, before, "'completed'")
 
     def test_a_direct_caller_cannot_raise_the_cap(self, store: _Store) -> None:
         run_id = store.start_and_crash()

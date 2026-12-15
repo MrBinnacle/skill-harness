@@ -101,6 +101,7 @@ from skill_harness.storage.models import (
     RunWrite,
     SampleWrite,
 )
+from skill_harness.storage.recovery import TERMINAL_RUN_STATES
 from skill_harness.storage.repositories.evidence.confound_events import insert_confound_event
 from skill_harness.storage.repositories.evidence.oracle_verdicts import mint_oracle_verdict
 from skill_harness.storage.repositories.evidence.runs import (
@@ -426,11 +427,7 @@ class BudgetAbortedError(Exception):
 
 
 class ResumeRefusedError(ValueError):
-    """Raised before any write or call when a run must not resume (#916)."""
-
-
-# Terminal states match storage.recovery.find_incomplete_runs.
-_RESUMABLE_STATES = frozenset({"pending", "running", "draining"})
+    """Raised before any write or call when a run must not resume."""
 
 
 class ReceiptArmsMismatchError(ValueError):
@@ -836,7 +833,7 @@ class AblationRunner:
         progress = get_run_progress_by_id(self._runtime, run_id)
         if progress is None:
             raise ValueError(f"Run {run_id!r} does not exist in runtime.run_progress")
-        if progress["state"] not in _RESUMABLE_STATES:
+        if progress["state"] in TERMINAL_RUN_STATES:
             raise ResumeRefusedError(
                 f"Run {run_id!r} ended in state {progress['state']!r}; a resume never "
                 "spends on a run that has ended."

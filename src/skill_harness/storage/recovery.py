@@ -37,6 +37,9 @@ class IncompleteRun:
     last_heartbeat_at: str  # ISO8601; last_heartbeat is NOT NULL in run_progress schema
 
 
+TERMINAL_RUN_STATES = ("completed", "failed", "aborted_budget")
+
+
 def find_incomplete_runs(
     skill_id: str,
     *,
@@ -65,8 +68,8 @@ def find_incomplete_runs(
     # Mirror run_is_complete's fail-closed shape.
     try:
         rows = runtime_conn.execute(
-            "SELECT run_id, state, last_heartbeat FROM run_progress "
-            "WHERE state NOT IN ('completed', 'failed', 'aborted_budget')"
+            "SELECT run_id, state, last_heartbeat FROM run_progress WHERE state NOT IN (?, ?, ?)",
+            TERMINAL_RUN_STATES,
         ).fetchall()
     except sqlite3.Error as exc:
         raise PreconditionError("recovery_query_failed", None) from exc
