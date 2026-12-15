@@ -459,7 +459,7 @@ class TestOrphanEvidenceReconciledBeforeSpend:
         runner, client, ev, rt = _budget_runner(tmp_path, factory)
         try:
             run_id = f"orphan-{uuid.uuid4().hex[:8]}"
-            real_update = runner._update_budget_spend
+            real_update = runner._add_budget_spend
             update_calls = [0]
 
             def crashing_update(rid: str, resp: Any) -> None:
@@ -472,7 +472,7 @@ class TestOrphanEvidenceReconciledBeforeSpend:
                     raise RuntimeError("injected: runtime budget commit failed")
                 real_update(rid, resp)
 
-            runner._update_budget_spend = crashing_update  # type: ignore[method-assign, assignment]
+            runner._add_budget_spend = crashing_update  # type: ignore[method-assign, assignment]
             with pytest.raises(RuntimeError, match="injected"):
                 runner.run_ablation(
                     skill_id="skill-1",
@@ -481,7 +481,7 @@ class TestOrphanEvidenceReconciledBeforeSpend:
                     max_usd=100.0,
                     run_id=run_id,
                 )
-            runner._update_budget_spend = real_update  # type: ignore[method-assign]
+            runner._add_budget_spend = real_update  # type: ignore[method-assign]
 
             evidence_sum = ev.execute(
                 "SELECT COALESCE(SUM(usd), 0) FROM samples WHERE run_id = ?", (run_id,)
@@ -555,7 +555,7 @@ class TestHardCapRefusalSemantics:
             run_id = f"cap-{uuid.uuid4().hex[:8]}"
             events: list[str] = []
             real_check = runner._check_budget
-            real_update = runner._update_budget_spend
+            real_update = runner._add_budget_spend
             real_side_effect = client.messages.create.side_effect
 
             def logged_check(rid: str, max_usd: float, projected: float) -> None:
@@ -572,7 +572,7 @@ class TestHardCapRefusalSemantics:
                 real_update(rid, resp)
 
             runner._check_budget = logged_check  # type: ignore[method-assign, assignment]
-            runner._update_budget_spend = logged_update  # type: ignore[method-assign, assignment]
+            runner._add_budget_spend = logged_update  # type: ignore[method-assign, assignment]
             client.messages.create.side_effect = logged_call
 
             max_usd = 0.005
