@@ -1,8 +1,9 @@
-"""A split-oracle run refuses before it writes evidence it cannot support (#611, #944).
+"""A Pi run named for the split oracle refuses before it spends (#611, #944).
 
-The Pi lane builds its samples directly and never reaches ``parse_eval_log``,
-so these tests drive ``run_paired_evaluation`` end to end with ``FakePi``. No
-model is called and nothing is spent.
+A Pi spec carries one ``oracle_command``, so it can never produce both split
+scores. These tests drive ``run_paired_evaluation`` end to end with ``FakePi``.
+No model is called and nothing is spent. The write-path refusal that backs this
+gate is tested directly in ``test_subject_ingest.py``.
 """
 
 from __future__ import annotations
@@ -15,8 +16,7 @@ from pathlib import Path
 import pytest
 
 from skill_harness.storage.migrations import open_evidence
-from skill_harness.subject.ingest import PairedLogMismatchError
-from skill_harness.subject.pi.runner import run_paired_evaluation
+from skill_harness.subject.pi.runner import PiPairedRunError, run_paired_evaluation
 from tests.test_subject_pi_runner import _fake_for, _install, _spec
 
 
@@ -44,21 +44,23 @@ def skills(tmp_path: Path) -> tuple[Path, Path]:
 
 
 @pytest.mark.parametrize("scorer_name", ["invariant_oracle", "completion_oracle"])
-def test_pi_lane_refuses_single_score_split_oracle(
+def test_pi_lane_refuses_split_oracle_before_spend(
     tmp_path: Path,
     skills: tuple[Path, Path],
     conn: sqlite3.Connection,
     monkeypatch: pytest.MonkeyPatch,
     scorer_name: str,
 ) -> None:
-    """#944: one oracle command under a split-oracle name writes nothing."""
+    """#944: a split-oracle name refuses before any subprocess runs."""
     fake = _fake_for(tmp_path, skills)
     _install(monkeypatch, fake)
     spec = replace(_spec(tmp_path, skills), scorer_name=scorer_name)
 
-    with pytest.raises(PairedLogMismatchError, match="registered split oracle"):
+    with pytest.raises(PiPairedRunError, match="split oracle"):
         run_paired_evaluation(spec, conn)
 
-    assert len(fake.oracle_calls) == 2, "the refusal is reached after the epochs ran"
+    assert fake.version_probes == [], "the refusal precedes the runtime probe"
+    assert fake.epoch_launches == [], "an epoch was launched despite the refusal"
+    assert fake.oracle_calls == [], "an oracle ran despite the refusal"
     for table in ("skills", "runs", "samples", "oracle_verdicts"):
         assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0, table
