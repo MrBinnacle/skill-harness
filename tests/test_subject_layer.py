@@ -47,6 +47,33 @@ def test_capture_refuses_auto_agent_version() -> None:
         make_pin(agent_version="auto")
 
 
+@pytest.mark.parametrize(
+    "value",
+    [
+        "latest",
+        "",
+        "2.1",
+        "^2.1.347",
+        "2.1.347 ",
+        "2.1.347\n",
+        "02.1.347",
+        "2.01.347",
+        "2.1.0347",
+        "2x1x347",
+        "2.1.347.0",
+        "2.1.٣",
+    ],
+)
+def test_capture_requires_exact_agent_release(value: str) -> None:
+    with pytest.raises(ValueError, match="exact"):
+        make_pin(agent_version=value)
+
+
+@pytest.mark.parametrize("value", ["2.1.347", "0.0.0", "10.20.30"])
+def test_capture_accepts_exact_release(value: str) -> None:
+    assert make_pin(agent_version=value).agent_version == value
+
+
 def test_capture_reads_live_environment_not_hand_typed_values() -> None:
     pin = make_pin()
     # dev env does not have the extra installed; the pin must SAY so rather

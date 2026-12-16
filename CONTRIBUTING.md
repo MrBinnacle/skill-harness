@@ -29,6 +29,12 @@ python -m venv .venv
 pre-commit install
 ```
 
+On Windows, if the local GitNexus launcher is installed, run
+`powershell -NoProfile -File scripts/install-gitnexus-hooks.ps1` from the checkout.
+The hooks refresh the local graph after commits, merges, checkouts and rebases.
+Set `GITNEXUS_REFRESH=0` to skip a refresh. Check freshness before using the graph
+after direct file edits or a reset.
+
 **Use an isolated venv.** An unisolated Python installation can expose packages
 installed with `pip install --user`. `thinc` registers a pytest-randomly seeder
 that calls `numpy.random.seed(seed)` without a modulo guard. When pytest-randomly's
