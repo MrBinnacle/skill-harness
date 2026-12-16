@@ -54,6 +54,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from skill_harness.subject.ingest import (
+    _SPLIT_SCORERS,
     IngestResult,
     ParsedSample,
     write_paired_evidence,
@@ -83,6 +84,7 @@ __all__ = [
     "PiPairedRunError",
     "PreSpendValidation",
     "RuntimeVersionMismatchError",
+    "SplitOracleUnsupportedError",
     "run_paired_evaluation",
     "spec_from_config",
     "validate_pre_spend",
@@ -100,6 +102,14 @@ class PiPairedRunError(Exception):
 
 class RuntimeVersionMismatchError(PiPairedRunError):
     """The live Pi runtime is not the declared one. Refuses before spend."""
+
+
+class SplitOracleUnsupportedError(PiPairedRunError):
+    """The spec names a split-oracle scorer. Refuses before spend.
+
+    A Pi spec carries one ``oracle_command``, so it can never produce both
+    split scores, and the write path would refuse the run after every epoch.
+    """
 
 
 class EpochExecutionError(PiPairedRunError):
@@ -202,6 +212,7 @@ def validate_pre_spend(spec: PairedRunSpec) -> PreSpendValidation:
     Ordered cheapest-first so the most common misconfiguration refuses
     before anything is executed at all:
 
+    0. the scorer name, which must not name the split oracle (no subprocess);
     1. parser/capture identity vs the declared identity (no subprocess);
     2. the live runtime version (``pi --version`` is a subprocess, but not a
        provider request: it measures the binary and spends nothing);
@@ -209,6 +220,8 @@ def validate_pre_spend(spec: PairedRunSpec) -> PreSpendValidation:
     4. cross-arm symmetry, which no other caller performs;
     5. the arm-shared pin, constructed once and reused by both arms.
 
+    :raises SplitOracleUnsupportedError: the spec names a split-oracle scorer,
+        which one oracle command cannot satisfy.
     :raises ParserIdentityMismatchError: the live evidence pipeline is not
         the declared one.
     :raises RuntimeVersionMismatchError: the live runtime is not the pinned
@@ -216,6 +229,13 @@ def validate_pre_spend(spec: PairedRunSpec) -> PreSpendValidation:
     :raises PiRosterError: an arm's roster is invalid, or the two arms are
         not Full = Null + treatment.
     """
+    if spec.scorer_name in _SPLIT_SCORERS:
+        raise SplitOracleUnsupportedError(
+            f"scorer_name {spec.scorer_name!r} names the registered split oracle, which "
+            f"requires both {sorted(_SPLIT_SCORERS)} scores; a Pi spec carries one "
+            "oracle_command, so REFUSE before spend"
+        )
+
     parser = verify_parser_identity(spec.declared_parser_identity)
 
     runtime_version = measure_pi_version(spec.pi_bin, container=spec.container)

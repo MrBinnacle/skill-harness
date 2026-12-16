@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from skill_harness.storage.migrations import open_evidence
-from skill_harness.subject.pi.runner import PiPairedRunError, run_paired_evaluation
+from skill_harness.subject.pi.runner import SplitOracleUnsupportedError, run_paired_evaluation
 from tests.test_subject_pi_runner import _fake_for, _install, _spec
 
 
@@ -56,7 +56,7 @@ def test_pi_lane_refuses_split_oracle_before_spend(
     _install(monkeypatch, fake)
     spec = replace(_spec(tmp_path, skills), scorer_name=scorer_name)
 
-    with pytest.raises(PiPairedRunError, match="split oracle"):
+    with pytest.raises(SplitOracleUnsupportedError, match="split oracle"):
         run_paired_evaluation(spec, conn)
 
     assert fake.version_probes == [], "the refusal precedes the runtime probe"
