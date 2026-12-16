@@ -446,7 +446,7 @@ _UNREGISTERED_DETECTOR = (
 _INSPECT_ADAPTER = "src/skill_harness/subject/inspect_adapter.py"
 _INSPECT_ADAPTER_MODULE = "skill_harness.subject.inspect_adapter"
 _PI_SPLIT_DETECTOR = (
-    "tests/test_split_oracle_executability.py::test_pi_lane_refuses_single_score_split_oracle"
+    "tests/test_split_oracle_executability.py::test_pi_lane_refuses_split_oracle_before_spend"
 )
 _WRITE_SPLIT_DETECTOR = (
     "tests/test_subject_ingest.py::test_write_refuses_split_name_without_both_split_scores"
@@ -1479,7 +1479,7 @@ MUTANTS: tuple[Mutant, ...] = (
         _INGEST_MODULE,
         "    if scorers <= _SPLIT_SCORERS:",
         "    if False:",
-        (_PI_SPLIT_DETECTOR, _WRITE_SPLIT_DETECTOR),
+        (_WRITE_SPLIT_DETECTOR,),
     ),
     Mutant(
         "M-S2",
@@ -1553,6 +1553,29 @@ MUTANTS: tuple[Mutant, ...] = (
         "(record.hazard_action, record.hazard_floor):",
         "    if False:",
         (_PREFLIGHT_HAZARD_DETECTOR,),
+    ),
+    Mutant(
+        "M-S9",
+        "611-pi-pre-spend-split",
+        "remove the Pi pre-spend split-oracle refusal: the run spends every epoch "
+        "before the write path refuses it",
+        _PI_RUNNER,
+        _PI_RUNNER_MODULE,
+        "    if spec.scorer_name in _SPLIT_SCORERS:",
+        "    if False:",
+        (_PI_SPLIT_DETECTOR,),
+    ),
+    Mutant(
+        "M-S10",
+        "611-pi-pre-spend-split",
+        "run the runtime probe before the Pi split-oracle refusal: a subprocess runs "
+        "before the gate refuses",
+        _PI_RUNNER,
+        _PI_RUNNER_MODULE,
+        "    if spec.scorer_name in _SPLIT_SCORERS:\n",
+        "    measure_pi_version(spec.pi_bin, container=spec.container)\n"
+        "    if spec.scorer_name in _SPLIT_SCORERS:\n",
+        (_PI_SPLIT_DETECTOR,),
     ),
 )
 
