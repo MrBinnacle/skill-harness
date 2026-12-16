@@ -35,6 +35,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The runtime database commits at `synchronous = FULL` (#917, ADR 0003).**
+  `runtime.db` opened at `NORMAL`, so a committed cost-ledger or budget row could
+  roll back on power loss or an OS crash. `open_db` now sets `FULL` on every
+  connection and no longer takes a `synchronous` argument, so no sanctioned path
+  can open a store at a weaker setting. A process crash loses no committed row at
+  either setting; power-loss durability holds as far as the disk honours the
+  flush. The flush costs 3.6 to 8.5 ms per pair of runtime commits, against
+  0.05 ms at `NORMAL`. ADR 0003 supersedes council decision A22 for runtime.
+
 - **`run ablation` charges Anthropic `input_tokens` in full (#883).** The cost
   estimate subtracted the cache tokens from `input_tokens`, which already
   excludes them, so each cached call recorded too little. `--max-usd` and the

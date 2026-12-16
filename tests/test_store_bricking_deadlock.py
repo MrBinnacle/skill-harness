@@ -65,7 +65,7 @@ class TestMigrationLedgerDeadlock:
     def _make_store(tmp_path: Path, migrations_dir: Path) -> Path:
         """Create a store under ``migrations_dir`` and close it."""
         db_path = tmp_path / "evidence.db"
-        conn = open_db(db_path, synchronous="FULL")
+        conn = open_db(db_path)
         try:
             apply_pending(conn, discover(migrations_dir))
         finally:
@@ -146,7 +146,7 @@ class TestMigrationLedgerDeadlock:
         db_path = self._make_store(tmp_path, migrations_dir)
 
         # The store opens cleanly before the edit.
-        conn = open_db(db_path, synchronous="FULL")
+        conn = open_db(db_path)
         try:
             apply_pending(conn, discover(migrations_dir))
         finally:
@@ -160,7 +160,7 @@ class TestMigrationLedgerDeadlock:
         assert changed != original, "the schema edit did not apply to the fixture"
         shipped.write_text(changed, encoding="utf-8")
 
-        conn = open_db(db_path, synchronous="FULL")
+        conn = open_db(db_path)
         try:
             with pytest.raises(MigrationTamperedError, match="0001_initial"):
                 apply_pending(conn, discover(migrations_dir))
@@ -187,7 +187,7 @@ class TestMigrationLedgerDeadlock:
         )
         after = discover(migrations_dir)[0].sha256
 
-        conn = open_db(db_path, synchronous="FULL")
+        conn = open_db(db_path)
         try:
             apply_pending(conn, discover(migrations_dir))
             rows = conn.execute(
@@ -230,7 +230,7 @@ class TestMigrationLedgerDeadlock:
         self._seed_migrations(migrations_dir)
         db_path = self._make_store(tmp_path, migrations_dir)
 
-        conn = open_db(db_path, synchronous="FULL")
+        conn = open_db(db_path)
         try:
             conn.execute("PRAGMA query_only = ON")
             apply_pending(conn, discover(migrations_dir))
@@ -253,7 +253,7 @@ class TestMigrationLedgerDeadlock:
         # Regress the store to its pre-repair shape. The bookkeeping table is
         # append-only, so its own trigger has to be dropped to forge this state --
         # which is itself evidence that nothing in the product can reach these rows.
-        conn = open_db(db_path, synchronous="FULL")
+        conn = open_db(db_path)
         try:
             conn.execute("DROP TRIGGER migration_semantic_digests_no_delete")
             conn.execute("DELETE FROM migration_semantic_digests")
@@ -262,7 +262,7 @@ class TestMigrationLedgerDeadlock:
             conn.close()
 
         # The healing open: no edit yet, raw digest still matches.
-        conn = open_db(db_path, synchronous="FULL")
+        conn = open_db(db_path)
         try:
             apply_pending(conn, discover(migrations_dir))
             assert (
@@ -277,7 +277,7 @@ class TestMigrationLedgerDeadlock:
             encoding="utf-8",
         )
 
-        conn = open_db(db_path, synchronous="FULL")
+        conn = open_db(db_path)
         try:
             apply_pending(conn, discover(migrations_dir))  # healed, so it opens
         finally:
@@ -297,7 +297,7 @@ class TestMigrationLedgerDeadlock:
         db_path = self._make_store(tmp_path, migrations_dir)
         original = shipped.read_text(encoding="utf-8")
 
-        conn = open_db(db_path, synchronous="FULL")
+        conn = open_db(db_path)
         try:
             conn.execute("DROP TRIGGER migration_semantic_digests_no_delete")
             conn.execute("DELETE FROM migration_semantic_digests")
@@ -310,7 +310,7 @@ class TestMigrationLedgerDeadlock:
             encoding="utf-8",
         )
 
-        conn = open_db(db_path, synchronous="FULL")
+        conn = open_db(db_path)
         try:
             with pytest.raises(MigrationTamperedError, match="predates the #169 repair"):
                 apply_pending(conn, discover(migrations_dir))
@@ -319,7 +319,7 @@ class TestMigrationLedgerDeadlock:
 
         # ...and the documented remedy works: restore the bytes, reopen.
         shipped.write_text(original, encoding="utf-8")
-        conn = open_db(db_path, synchronous="FULL")
+        conn = open_db(db_path)
         try:
             apply_pending(conn, discover(migrations_dir))
         finally:
@@ -335,7 +335,7 @@ class TestMigrationLedgerDeadlock:
         self._seed_migrations(migrations_dir)
         db_path = self._make_store(tmp_path, migrations_dir)
 
-        conn = open_db(db_path, synchronous="FULL")
+        conn = open_db(db_path)
         try:
             with pytest.raises(sqlite3.IntegrityError, match="append_only_violation"):
                 conn.execute("UPDATE schema_migrations SET file_sha256 = 'corrected'")
@@ -404,7 +404,7 @@ class TestMigrationLedgerDeadlock:
         )
 
         # The writable path is bricked.
-        conn = open_db(db_path, synchronous="FULL")
+        conn = open_db(db_path)
         try:
             with pytest.raises(MigrationTamperedError):
                 apply_pending(conn, discover(migrations_dir))
@@ -442,7 +442,7 @@ def test_a_comment_only_edit_should_not_brick_the_store(tmp_path: Path) -> None:
         encoding="utf-8",
     )
 
-    conn = open_db(db_path, synchronous="FULL")
+    conn = open_db(db_path)
     try:
         apply_pending(conn, discover(migrations_dir))
     finally:
@@ -529,7 +529,7 @@ class TestSemanticDigest:
         def objects(scripts: list[str]) -> set[tuple[str, str]]:
             # open_db, not raw sqlite3.connect: E1 / A23 §3 bans the raw call
             # outside migrations.py, and test_structural_bans enforces it.
-            conn = open_db(":memory:", synchronous="FULL")
+            conn = open_db(":memory:")
             try:
                 for script in scripts:
                     conn.executescript(script)

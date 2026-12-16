@@ -11,7 +11,7 @@ Two-database design, recorded in the internal ADR log, which is not published
 
 Entry points:
   - ``open_evidence`` / ``open_runtime`` — open a DB connection with all
-    migrations applied and the correct ``synchronous`` PRAGMA set.
+    migrations applied and ``synchronous = FULL`` set (ADR 0003).
   - ``StorageContext`` — context manager that opens both connections and
     closes them on exit; use in CLI commands.
   - ``writer_transaction`` — context manager for ``BEGIN IMMEDIATE`` /
