@@ -713,3 +713,81 @@ def test_cli_rechecks_the_runtime_at_execution(
             assert connection.execute("SELECT COUNT(*) FROM samples").fetchone()[0] == 0
         finally:
             connection.close()
+
+
+@pytest.mark.parametrize(
+    ("capture", "exit_code"),
+    [("malformed", 4), ("missing", 4), ("identity-change", 4), ("valid", 0), ("pre-spend", 3)],
+)
+def test_cli_pi_paired_capture_refusal(
+    tmp_path: Path,
+    skills: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capture: str,
+    exit_code: int,
+) -> None:
+    fake = _fake_for(tmp_path, skills)
+    private_detail = "synthetic-private-capture-detail"
+
+    def run_fake(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        completed = fake(argv, **kwargs)
+        env = kwargs.get("env", {})
+        if "PI_CAPTURE_DIR" not in env:
+            return completed
+        agent_start = Path(env["PI_CAPTURE_DIR"]) / "agent_start.json"
+        if capture == "malformed":
+            agent_start.write_text("{not JSON", encoding="utf-8")
+        elif capture == "missing":
+            agent_start.unlink()
+        elif capture == "identity-change":
+            data = json.loads(agent_start.read_text(encoding="utf-8"))
+            data["model"]["id"] = private_detail
+            agent_start.write_text(json.dumps(data), encoding="utf-8")
+        return completed
+
+    monkeypatch.setattr("skill_harness.subject.pi.launcher.subprocess.run", run_fake)
+    expected_version = "wrong-version" if capture == "pre-spend" else RUNTIME_VERSION
+    spec = _spec(tmp_path, skills, expected_runtime_version=expected_version)
+    config = tmp_path / "pi-config.json"
+    config.write_text(json.dumps(asdict(spec), default=str), encoding="utf-8")
+    evidence_db, runtime_db = tmp_path / "cli-evidence.db", tmp_path / "cli-runtime.db"
+    result = CliRunner().invoke(
+        cli,
+        [
+            "run",
+            "pi-paired",
+            str(config),
+            "--execute",
+            "--evidence-db",
+            str(evidence_db),
+            "--runtime-db",
+            str(runtime_db),
+        ],
+    )
+
+    assert result.exit_code == exit_code, result.exception
+    assert "Traceback" not in result.output
+    assert private_detail not in result.output
+    if capture == "pre-spend":
+        assert "REFUSAL (pre-spend)" in result.output
+        assert not fake.spent
+        assert not evidence_db.exists()
+        assert not runtime_db.exists()
+        return
+
+    assert fake.spent
+    if capture == "valid":
+        assert "Pair written." in result.output
+    else:
+        assert "REFUSAL (apparatus)" in result.output
+        assert "No evidence was written for this pair." in result.output
+
+    connection = open_evidence(evidence_db)
+    try:
+        valid = capture == "valid"
+        assert connection.execute("SELECT COUNT(*) FROM runs").fetchone()[0] == (1 if valid else 0)
+        assert connection.execute("SELECT COUNT(*) FROM samples").fetchone()[0] == (
+            2 if valid else 0
+        )
+    finally:
+        connection.close()
