@@ -159,6 +159,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (#942).** Receipts generated with 0.3.0 and 0.4.0 store the host's absolute
   temporary path. The path carries no verdict. #945 tracks the forward
   correction of the receipts already on `main`.
+- **The Pi paired lane refuses a split-oracle sample that lacks a score
+  (#944).** #936 refused an incomplete split in `parse_eval_log` only. The Pi
+  lane builds its samples directly, so `write_paired_evidence` wrote an
+  admissible `subject:invariant_oracle` verdict from one score, with no
+  `outcome_type` and no completion lattice. The write path now refuses any
+  epoch named `invariant_oracle` or `completion_oracle` that lacks either
+  split score, before any row is written. Oracle metric identity moves to
+  0.5.2. The Pi pre-spend gate, `validate_pre_spend`, now refuses a spec
+  whose `scorer_name` names either split scorer with
+  `SplitOracleUnsupportedError`, before any subprocess runs. A Pi spec carries
+  one oracle command, so such a run could never produce both scores and used
+  to spend every epoch before the write path refused it.
+
+- **A split-oracle paired task logs both registered scores (#611).**
+  `build_paired_tasks` attached one scorer per task, so
+  `oracle="invariant_oracle"` wrote logs with only that score, and ingest
+  refused them after every epoch had spent. `oracle="invariant_oracle"` is now
+  the split mode: it takes the invariant command in `oracle_arg` and the
+  completion command in the new `completion_arg`, and attaches both scorers.
+  `completion_arg` is refused without the split mode and required with it.
+  The standalone `completion_oracle` mode is removed; no caller passed it.
+
+- **`preflight_sized_run` refuses a run its record cannot score, before spend
+  (#611).** Preflight never saw the oracle, so a record registering
+  `outcome_type: invariant` launched with a single-scorer task, and a record
+  without the hazard fields launched too. Gate-2 refused both only after the
+  run had spent. Preflight now takes the run's `oracle` as a required
+  argument. It refuses when `outcome_type: invariant` and the split oracle do
+  not appear together, and when an invariant record lacks `hazard_action` or
+  `hazard_floor`. Both refusals come before the API key is read.
 
 ## [0.4.0] - 2026-10-23
 

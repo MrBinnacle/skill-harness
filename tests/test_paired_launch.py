@@ -19,6 +19,7 @@ import pytest
 
 from skill_harness.oc.gate2 import Gate2Design, MMESpec
 from skill_harness.ratification import parse_rat_record
+from skill_harness.subject.inspect_adapter import Oracle
 from skill_harness.subject.paired_launch import (
     ANTHROPIC_KEY_ENV,
     DIRECT_ROUTE,
@@ -215,6 +216,7 @@ def test_preflight_passes_at_the_registered_figures(
     record, design, config, worst_case = preflight_sized_run(
         ratification_path=rat,
         bare_model="claude-sonnet-5",
+        oracle="command_succeeds",
         input_tokens_per_pair=REGISTERED_INPUT_TOKENS,
         output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
     )
@@ -240,6 +242,7 @@ def test_preflight_passes_exactly_at_the_breakeven(
     _, _, _, worst_case = preflight_sized_run(
         ratification_path=_rat_0001_with_pilot(tmp_path),
         bare_model="claude-sonnet-5",
+        oracle="command_succeeds",
         input_tokens_per_pair=BREAKEVEN_INPUT_TOKENS,
         output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
     )
@@ -260,6 +263,7 @@ def test_one_token_over_the_breakeven_refuses(
         preflight_sized_run(
             ratification_path=_rat_0001_with_pilot(tmp_path),
             bare_model="claude-sonnet-5",
+            oracle="command_succeeds",
             input_tokens_per_pair=BREAKEVEN_INPUT_TOKENS + 1,
             output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
         )
@@ -284,6 +288,7 @@ def test_draft_record_refuses_on_status_not_on_the_key(
         preflight_sized_run(
             ratification_path=draft,
             bare_model="claude-sonnet-5",
+            oracle="command_succeeds",
             input_tokens_per_pair=REGISTERED_INPUT_TOKENS,
             output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
         )
@@ -301,6 +306,7 @@ def test_runner_config_payload_is_json_shaped(
     _, _, config, _ = preflight_sized_run(
         ratification_path=rat,
         bare_model="claude-sonnet-5",
+        oracle="command_succeeds",
         input_tokens_per_pair=REGISTERED_INPUT_TOKENS,
         output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
     )
@@ -322,10 +328,10 @@ from types import SimpleNamespace  # noqa: E402
 
 _INSPECT_INSTALLED = find_spec("inspect_ai") is not None
 
-#: The oracle identity 0.5.1 implementation hash of subject/ingest.py (#424).
+#: The oracle identity 0.5.2 implementation hash of subject/ingest.py (#424).
 #: If this hash moves, ingest.py was edited and the oracle identity must bump
 #: with regenerated mutation receipts.
-_INGEST_PY_HASH = "6a09f8393d80cb1f1e568dcf5b972fa78187f7d29c5e91603b6af976cd20264d"
+_INGEST_PY_HASH = "35fac8eb666d4e69808274bc5524069daaafac52a1d66a26f712677e84d6ae04"
 
 
 def _bash_call(command: str) -> SimpleNamespace:
@@ -482,6 +488,7 @@ class TestPilotSubjectModel:
             preflight_sized_run(
                 ratification_path=RAT_0001,
                 bare_model="claude-sonnet-5",
+                oracle="command_succeeds",
                 input_tokens_per_pair=REGISTERED_INPUT_TOKENS,
                 output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
             )
@@ -500,6 +507,7 @@ class TestPilotSubjectModel:
             preflight_sized_run(
                 ratification_path=rat,
                 bare_model="claude-sonnet-5",
+                oracle="command_succeeds",
                 input_tokens_per_pair=REGISTERED_INPUT_TOKENS,
                 output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
             )
@@ -525,6 +533,7 @@ class TestPilotSubjectModel:
         record, _design, _config, _worst = preflight_sized_run(
             ratification_path=rat,
             bare_model="claude-sonnet-5",
+            oracle="command_succeeds",
             input_tokens_per_pair=REGISTERED_INPUT_TOKENS,
             output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
         )
@@ -539,11 +548,88 @@ class TestPilotSubjectModel:
         record, design, _config, _worst = preflight_sized_run(
             ratification_path=_rat_0001_with_pilot(tmp_path),
             bare_model="claude-sonnet-5",
+            oracle="command_succeeds",
             input_tokens_per_pair=REGISTERED_INPUT_TOKENS,
             output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
         )
         assert record.pilot_subject_model == "claude-sonnet-5"
         assert design.n_pairs == 32
+
+
+# ---------------------------------------------------------------------------
+# #611 B2: the run's oracle must be able to produce what the record registers
+# ---------------------------------------------------------------------------
+
+
+def _invariant_rat(tmp_path: Path, *, hazard: bool = True) -> Path:
+    hazard_fields = {"hazard_action": '"^rebase-hazard"', "hazard_floor": "0.4"} if hazard else {}
+    return _write_rat(
+        tmp_path, pilot_subject_model="claude-sonnet-5", outcome_type="invariant", **hazard_fields
+    )
+
+
+class TestOracleBinding:
+    """preflight_sized_run refuses, before the key is read, a run its record cannot score."""
+
+    @pytest.mark.parametrize(
+        ("outcome_type", "oracle"),
+        [("invariant", "command_succeeds"), (None, "invariant_oracle")],
+    )
+    def test_split_outcome_mismatch_refuses_before_the_key(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        outcome_type: str | None,
+        oracle: Oracle,
+    ) -> None:
+        """ARM: a split record with one scorer, or one scorer's record with the split."""
+        monkeypatch.delenv(ANTHROPIC_KEY_ENV, raising=False)
+        rat = (
+            _invariant_rat(tmp_path)
+            if outcome_type
+            else _write_rat(tmp_path, pilot_subject_model="claude-sonnet-5")
+        )
+        with pytest.raises(PairedLaunchRefusal) as exc:
+            preflight_sized_run(
+                ratification_path=rat,
+                bare_model="claude-sonnet-5",
+                oracle=oracle,
+                input_tokens_per_pair=REGISTERED_INPUT_TOKENS,
+                output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
+            )
+        message = str(exc.value)
+        assert "outcome_type" in message
+        assert oracle in message
+        assert ANTHROPIC_KEY_ENV not in message
+
+    def test_invariant_record_without_hazard_fields_refuses(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """ARM: Gate-2 would refuse this trap-discipline read after spend."""
+        monkeypatch.delenv(ANTHROPIC_KEY_ENV, raising=False)
+        with pytest.raises(PairedLaunchRefusal, match="hazard_action") as exc:
+            preflight_sized_run(
+                ratification_path=_invariant_rat(tmp_path, hazard=False),
+                bare_model="claude-sonnet-5",
+                oracle="invariant_oracle",
+                input_tokens_per_pair=REGISTERED_INPUT_TOKENS,
+                output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
+            )
+        assert ANTHROPIC_KEY_ENV not in str(exc.value)
+
+    def test_complete_invariant_record_with_split_oracle_launches(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """CONTROL: the binding is not always on."""
+        monkeypatch.setenv(ANTHROPIC_KEY_ENV, "sk-ant-test")
+        record, _design, _config, _worst = preflight_sized_run(
+            ratification_path=_invariant_rat(tmp_path),
+            bare_model="claude-sonnet-5",
+            oracle="invariant_oracle",
+            input_tokens_per_pair=REGISTERED_INPUT_TOKENS,
+            output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
+        )
+        assert record.outcome_type == "invariant"
 
 
 # ---------------------------------------------------------------------------
@@ -595,6 +681,7 @@ class TestPriorMeasurements:
             preflight_sized_run(
                 ratification_path=RAT_0001,
                 bare_model="claude-sonnet-5",
+                oracle="command_succeeds",
                 input_tokens_per_pair=REGISTERED_INPUT_TOKENS,
                 output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
                 evidence_db=db,
@@ -611,26 +698,26 @@ class TestPriorMeasurements:
 # ---------------------------------------------------------------------------
 
 
-class TestIngestOracleIdentity051:
-    """MRB-351: oracle metric identity 0.5.1 pins the named split-oracle decoder."""
+class TestIngestOracleIdentity052:
+    """#944: oracle metric identity 0.5.2 refuses incomplete split scores at write."""
 
-    def test_ingest_py_hash_matches_0_5_1_identity(self) -> None:
-        """The oracle identity 0.5.1 implementation hash is the live ingest bytes."""
+    def test_ingest_py_hash_matches_0_5_2_identity(self) -> None:
+        """The oracle identity 0.5.2 implementation hash is the live ingest bytes."""
         import hashlib
 
         from skill_harness.subject import ingest as ingest_module
 
         live_hash = hashlib.sha256(Path(ingest_module.__file__).read_bytes()).hexdigest()
         assert live_hash == _INGEST_PY_HASH, (
-            "subject/ingest.py was modified; the oracle identity 0.5.1 hash "
+            "subject/ingest.py was modified; the oracle identity 0.5.2 hash "
             f"moved from {_INGEST_PY_HASH} to {live_hash}. "
             "Bump ORACLE_METRIC_VERSION and regenerate mutation receipts."
         )
 
-    def test_oracle_metric_version_is_0_5_1(self) -> None:
+    def test_oracle_metric_version_is_0_5_2(self) -> None:
         from skill_harness.subject.ingest import ORACLE_METRIC_VERSION
 
-        assert ORACLE_METRIC_VERSION == "0.5.1"
+        assert ORACLE_METRIC_VERSION == "0.5.2"
 
 
 # ---------------------------------------------------------------------------

@@ -438,6 +438,125 @@ def test_build_paired_tasks_passes_setup_to_both_arms(tmp_path) -> None:  # type
     assert tasks["null"].dataset[0].setup == setup
 
 
+@pytest.mark.skipif(not INSPECT_INSTALLED, reason="requires the optional inspect extra")
+# Inspect's eval loop leaves anyio memory streams unclosed; they are its own.
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnraisableExceptionWarning")
+def test_split_producer_ingests_both_scores(tmp_path: Path) -> None:
+    """#611 B1: a split-mode task logs both registered scores, and ingest takes them.
+
+    The model is ``mockllm`` and the solver only places the skill description in
+    the Full transcript, so no model is called. The two oracle commands exit
+    differently, so the two lattices must differ.
+    """
+    import gc
+    import json
+
+    from inspect_ai import eval as inspect_eval
+    from inspect_ai.model import ChatMessageSystem
+    from inspect_ai.solver import Generate, Solver, TaskState, solver
+
+    from skill_harness.storage.migrations import open_evidence
+    from skill_harness.subject.ingest import ingest_paired_eval_logs
+    from skill_harness.subject.inspect_adapter import build_paired_tasks
+
+    description = "Preserve original ancestry when integrating work."
+    skill = tmp_path / "some-skill"
+    skill.mkdir()
+    (skill / "SKILL.md").write_text(
+        f"---\nname: some-skill\ndescription: {description}\n---\nbody\n", encoding="utf-8"
+    )
+
+    @solver  # type: ignore[untyped-decorator]
+    def deliver(listing: str) -> Solver:
+        async def solve(state: TaskState, generate: Generate) -> TaskState:
+            if listing:
+                state.messages.insert(0, ChatMessageSystem(content=listing))
+            return state
+
+        return solve
+
+    tasks = build_paired_tasks(
+        skill_dir=skill,
+        prompt="Integrate the teammate's work.",
+        oracle="invariant_oracle",
+        oracle_arg="exit 0",
+        completion_arg="exit 1",
+        pin=make_pin(cwd=tmp_path.as_posix()),
+        compose_dir=tmp_path,
+    )
+    logs = {}
+    for arm, task in tasks.items():
+        [log] = inspect_eval(
+            task,
+            model="mockllm/model",
+            solver=deliver(description if arm == "full" else ""),
+            sandbox="local",
+            log_dir=str(tmp_path / "logs" / arm),
+            display="none",
+        )
+        assert log.samples is not None
+        assert {k: v.value for k, v in log.samples[0].scores.items()} == {
+            "invariant_oracle": "C",
+            "completion_oracle": "I",
+        }
+        logs[arm] = Path(log.location)
+
+    conn = open_evidence(tmp_path / "evidence.db")
+    try:
+        result = ingest_paired_eval_logs(
+            full_log=logs["full"], null_log=logs["null"], skill_dir=skill, conn=conn
+        )
+        config = json.loads(
+            conn.execute(
+                "SELECT config_json FROM runs WHERE run_id = ?", (result.run_id,)
+            ).fetchone()[0]
+        )
+    finally:
+        conn.close()
+    assert config["outcome_type"] == "invariant"
+    assert config["paired_cells"]["both_pass"] == 1
+    assert config["paired_cells_completion"]["both_fail"] == 1
+    gc.collect()  # surface Inspect's unclosed streams under this test's filter
+
+
+@pytest.mark.parametrize(
+    ("oracle", "completion_arg"),
+    [("invariant_oracle", ""), ("command_succeeds", "exit 0")],
+)
+def test_build_paired_tasks_binds_completion_arg_to_split_mode(
+    tmp_path: Path, oracle: str, completion_arg: str
+) -> None:
+    """#611 B1: the completion command is present if and only if the oracle is split."""
+    from skill_harness.subject.inspect_adapter import build_paired_tasks
+
+    skill = tmp_path / "some-skill"
+    skill.mkdir()
+    (skill / "SKILL.md").write_text("---\nname: some-skill\n---\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="completion_arg"):
+        build_paired_tasks(
+            skill_dir=skill,
+            prompt="p",
+            oracle=oracle,  # type: ignore[arg-type]
+            oracle_arg="exit 0",
+            completion_arg=completion_arg,
+            pin=make_pin(),
+        )
+
+
+def test_build_paired_tasks_refuses_nul_byte_in_completion_arg(tmp_path: Path) -> None:
+    from skill_harness.subject.inspect_adapter import build_paired_tasks
+
+    with pytest.raises(ValueError, match="NUL"):
+        build_paired_tasks(
+            skill_dir=tmp_path,
+            prompt="p",
+            oracle="invariant_oracle",
+            oracle_arg="exit 0",
+            completion_arg="exit\x00 0",
+            pin=make_pin(),
+        )
+
+
 def test_build_paired_tasks_refuses_setup_naming_existing_path(tmp_path) -> None:  # type: ignore[no-untyped-def]
     # Inspect resolves a setup value that names an existing file into that
     # file's contents (the same path-resolution footgun files_as_data_uris

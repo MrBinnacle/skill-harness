@@ -1069,6 +1069,77 @@ def test_ingest_refuses_malformed_named_split_scores_without_writing(
     assert conn.execute("SELECT COUNT(*) FROM samples").fetchone()[0] == 0
 
 
+def _split_sample(
+    condition: str,
+    scorer_name: str,
+    invariant: float | None,
+    completion: float | None,
+) -> ParsedSample:
+    return make_sample(condition, 1, 1.0, scorer_name=scorer_name).model_copy(
+        update={"score_value_invariant": invariant, "score_value_completion": completion}
+    )
+
+
+@pytest.mark.parametrize(
+    ("scorer_name", "invariant", "completion"),
+    [
+        ("invariant_oracle", None, None),
+        ("completion_oracle", None, None),
+        ("invariant_oracle", 1.0, None),
+        ("invariant_oracle", None, 1.0),
+    ],
+)
+def test_write_refuses_split_name_without_both_split_scores(
+    skill_dir: Path,
+    conn: sqlite3.Connection,
+    scorer_name: str,
+    invariant: float | None,
+    completion: float | None,
+) -> None:
+    """#944: the write path refuses a split-oracle name without both split scores.
+
+    The Pi lane builds ``ParsedSample`` directly and never passes through
+    ``parse_eval_log``, so the #936 check must hold where both lanes meet.
+    """
+    full = make_log("full", (_split_sample("full", scorer_name, 1.0, 1.0),))
+    null = make_log("null", (_split_sample("null", scorer_name, invariant, completion),))
+
+    with pytest.raises(PairedLogMismatchError, match="registered split oracle"):
+        write_paired_evidence(full=full, null=null, skill_dir=skill_dir, conn=conn)
+    for table in ("skills", "runs", "samples", "oracle_verdicts"):
+        assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0, table
+
+
+def test_write_refuses_split_name_when_the_full_arm_lacks_a_score(
+    skill_dir: Path, conn: sqlite3.Connection
+) -> None:
+    """#944: the check covers the Full arm too, not only the Null arm."""
+    full = make_log("full", (_split_sample("full", "invariant_oracle", 1.0, None),))
+    null = make_log("null", (_split_sample("null", "invariant_oracle", 0.0, 1.0),))
+
+    with pytest.raises(PairedLogMismatchError, match=r"registered split oracle.*'full', 1"):
+        write_paired_evidence(full=full, null=null, skill_dir=skill_dir, conn=conn)
+    assert conn.execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 0
+
+
+def test_write_accepts_split_name_with_both_split_scores(
+    skill_dir: Path, conn: sqlite3.Connection
+) -> None:
+    """#944 control: both split scores on each arm write the invariant outcome."""
+    full = make_log("full", (_split_sample("full", "invariant_oracle", 1.0, 0.0),))
+    null = make_log("null", (_split_sample("null", "invariant_oracle", 0.0, 1.0),))
+
+    result = write_paired_evidence(full=full, null=null, skill_dir=skill_dir, conn=conn)
+
+    config = json.loads(
+        conn.execute("SELECT config_json FROM runs WHERE run_id = ?", (result.run_id,)).fetchone()[
+            0
+        ]
+    )
+    assert config["outcome_type"] == "invariant"
+    assert config["paired_cells_completion"]["null_only"] == 1
+
+
 @pytest.mark.skipif(not INSPECT_INSTALLED, reason="requires the [inspect] extra")
 def test_ingest_native_split_logs(
     tmp_path: Path, skill_dir: Path, conn: sqlite3.Connection

@@ -5,10 +5,13 @@
 **Generator:** `scripts/mutation_receipt.py --select 387`. **Machine-readable record:**
 `docs/assurance/exposure-refusal-mutation-receipt.json`.
 **Pinned by content, not by commit:** `src/skill_harness/subject/ingest.py` at
-`sha256:6a09f8393d80cb1f1e568dcf5b972fa78187f7d29c5e91603b6af976cd20264d`.
-**Commit at generation:** `09356b0` — informational only. A rebase
+`sha256:35fac8eb666d4e69808274bc5524069daaafac52a1d66a26f712677e84d6ae04`.
+**Commit at generation:** `f724711` — informational only. A rebase
 rewrites it and later commits move HEAD past it, so currency is checked against the digest
 above by `tests/test_mutation_receipt.py`. **Python:** 3.13.17.
+
+**Regenerated 2026-12-15 for #611 and #944.** The ingest write path gained the split-score refusal (oracle identity 0.5.2). The registered detectors still
+killed each named mutant against the source at `f724711`. Every clean baseline passed first.
 
 **Regenerated 2026-12-12.** The registered detectors still killed each named
 mutant against the source at `09356b0`. Every clean baseline passed first.

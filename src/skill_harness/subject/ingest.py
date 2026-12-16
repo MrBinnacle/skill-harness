@@ -132,7 +132,9 @@ OUTCOME_AXIS: str = "outcome"
 # 0.5.1 (MRB-351): bind the primary score and metric name to the named
 # invariant endpoint and require both registered binary endpoints. The module
 # hash pins the full ingest implementation, including ordinary single scorers.
-ORACLE_METRIC_VERSION: str = "0.5.1"
+# 0.5.2 (#944): the write path refuses a split-oracle sample without both
+# scores, so the Pi lane cannot write what parse_eval_log refuses.
+ORACLE_METRIC_VERSION: str = "0.5.2"
 _INVARIANT_SCORER = "invariant_oracle"
 _COMPLETION_SCORER = "completion_oracle"
 _SPLIT_SCORERS = frozenset({_INVARIANT_SCORER, _COMPLETION_SCORER})
@@ -934,6 +936,19 @@ def _validate_pair(full: ParsedEvalLog, null: ParsedEvalLog) -> None:
     scorers = {s.scorer_name for s in full.samples} | {s.scorer_name for s in null.samples}
     if len(scorers) != 1:
         raise PairedLogMismatchError(f"logs disagree on the scorer: {sorted(scorers)}")
+    # #944: the Pi lane builds samples without parse_eval_log, so the #936 rule
+    # must also hold here, where both lanes write.
+    if scorers <= _SPLIT_SCORERS:
+        incomplete = sorted(
+            (s.condition, s.epoch)
+            for s in (*full.samples, *null.samples)
+            if None in (s.score_value_invariant, s.score_value_completion)
+        )
+        if incomplete:
+            raise PairedLogMismatchError(
+                f"the registered split oracle requires both {sorted(_SPLIT_SCORERS)} "
+                f"scores on every epoch; (arm, epoch) {incomplete} lack one"
+            )
 
     # #384 refusal predicate (a): Full-arm epoch with exposure not detected.
     # True is the only admissible Full value — False (measured absent) and

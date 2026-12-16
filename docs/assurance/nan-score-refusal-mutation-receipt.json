@@ -5,9 +5,9 @@
         "baseline_passes": true,
         "exit_code": 0,
         "module_file": "<temporary worktree root>/M-N1/src/skill_harness/subject/ingest.py",
-        "source_digest": "6a09f8393d80cb1f1e568dcf5b972fa78187f7d29c5e91603b6af976cd20264d",
+        "source_digest": "35fac8eb666d4e69808274bc5524069daaafac52a1d66a26f712677e84d6ae04",
         "tests_collected": 2,
-        "worktree_head": "09356b044667d4ebf72372f4ca2ff4f99a2cb63e"
+        "worktree_head": "f7247111f598fd88e3af8929f67d36b975297e5f"
       },
       "description": "remove the model-layer constraint: ParsedSample.score_value accepts NaN again",
       "killing_assertions": [
@@ -19,9 +19,9 @@
         "digests_differ": true,
         "exit_code": 1,
         "module_file": "<temporary worktree root>/M-N1/src/skill_harness/subject/ingest.py",
-        "source_digest": "a455288178fa8d23baaa85777e0d8a7cbe6062557a1f9c04cfab1f7d1fc51b2a",
+        "source_digest": "41c475910cc2986e22073abd418335fdfeb0833330e3263563b70a24f7999ba7",
         "tests_collected": 2,
-        "worktree_head": "09356b044667d4ebf72372f4ca2ff4f99a2cb63e"
+        "worktree_head": "f7247111f598fd88e3af8929f67d36b975297e5f"
       },
       "mutant_id": "M-N1",
       "notes": [],
@@ -37,9 +37,9 @@
         "baseline_passes": true,
         "exit_code": 0,
         "module_file": "<temporary worktree root>/M-N2/src/skill_harness/subject/ingest.py",
-        "source_digest": "6a09f8393d80cb1f1e568dcf5b972fa78187f7d29c5e91603b6af976cd20264d",
+        "source_digest": "35fac8eb666d4e69808274bc5524069daaafac52a1d66a26f712677e84d6ae04",
         "tests_collected": 1,
-        "worktree_head": "09356b044667d4ebf72372f4ca2ff4f99a2cb63e"
+        "worktree_head": "f7247111f598fd88e3af8929f67d36b975297e5f"
       },
       "description": "disable the parse-path finite guard in _score_to_float",
       "killing_assertions": [
@@ -50,9 +50,9 @@
         "digests_differ": true,
         "exit_code": 1,
         "module_file": "<temporary worktree root>/M-N2/src/skill_harness/subject/ingest.py",
-        "source_digest": "63f00f00f8edae114f6b5ff1dc4aff1ce7e6e7d95ef1677218c97bd4acc8ab3e",
+        "source_digest": "47294504743a494f4a9b355c9cf25501934c15ac42c719090e24ba2c1b0aebcf",
         "tests_collected": 1,
-        "worktree_head": "09356b044667d4ebf72372f4ca2ff4f99a2cb63e"
+        "worktree_head": "f7247111f598fd88e3af8929f67d36b975297e5f"
       },
       "mutant_id": "M-N2",
       "notes": [],
@@ -67,9 +67,9 @@
         "baseline_passes": true,
         "exit_code": 0,
         "module_file": "<temporary worktree root>/M-N3/src/skill_harness/subject/ingest.py",
-        "source_digest": "6a09f8393d80cb1f1e568dcf5b972fa78187f7d29c5e91603b6af976cd20264d",
+        "source_digest": "35fac8eb666d4e69808274bc5524069daaafac52a1d66a26f712677e84d6ae04",
         "tests_collected": 1,
-        "worktree_head": "09356b044667d4ebf72372f4ca2ff4f99a2cb63e"
+        "worktree_head": "f7247111f598fd88e3af8929f67d36b975297e5f"
       },
       "description": "narrow the parse-path guard to NaN only, letting an infinite score through",
       "killing_assertions": [
@@ -80,9 +80,9 @@
         "digests_differ": true,
         "exit_code": 1,
         "module_file": "<temporary worktree root>/M-N3/src/skill_harness/subject/ingest.py",
-        "source_digest": "3325337924e5708656c3a88eb51228fdeefb8125e241ca33be2aab6b008fb859",
+        "source_digest": "a05b2603df29e184b46b01fdb380065371355460e6b9cbf01d042f27da4360e3",
         "tests_collected": 1,
-        "worktree_head": "09356b044667d4ebf72372f4ca2ff4f99a2cb63e"
+        "worktree_head": "f7247111f598fd88e3af8929f67d36b975297e5f"
       },
       "mutant_id": "M-N3",
       "notes": [],
@@ -93,18 +93,18 @@
       "verdict": "KILLED"
     }
   ],
-  "commit_under_test": "09356b044667d4ebf72372f4ca2ff4f99a2cb63e",
+  "commit_under_test": "f7247111f598fd88e3af8929f67d36b975297e5f",
   "commit_under_test_is_informational": "A rebase rewrites this and later commits move HEAD past it. The authoritative pin is target_digests; currency is checked against those.",
   "production_tree_digest_after": {
-    "src/skill_harness/subject/ingest.py": "6a09f8393d80cb1f1e568dcf5b972fa78187f7d29c5e91603b6af976cd20264d"
+    "src/skill_harness/subject/ingest.py": "35fac8eb666d4e69808274bc5524069daaafac52a1d66a26f712677e84d6ae04"
   },
   "production_tree_digest_before": {
-    "src/skill_harness/subject/ingest.py": "6a09f8393d80cb1f1e568dcf5b972fa78187f7d29c5e91603b6af976cd20264d"
+    "src/skill_harness/subject/ingest.py": "35fac8eb666d4e69808274bc5524069daaafac52a1d66a26f712677e84d6ae04"
   },
   "production_tree_unchanged": true,
   "python": "3.13.17",
   "target_digests": {
-    "src/skill_harness/subject/ingest.py": "6a09f8393d80cb1f1e568dcf5b972fa78187f7d29c5e91603b6af976cd20264d"
+    "src/skill_harness/subject/ingest.py": "35fac8eb666d4e69808274bc5524069daaafac52a1d66a26f712677e84d6ae04"
   },
   "target_files": [
     "src/skill_harness/subject/ingest.py"
