@@ -1,11 +1,3 @@
-"""A Pi run named for the split oracle refuses before it spends (#611, #944).
-
-A Pi spec carries one ``oracle_command``, so it can never produce both split
-scores. These tests drive ``run_paired_evaluation`` end to end with ``FakePi``.
-No model is called and nothing is spent. The write-path refusal that backs this
-gate is tested directly in ``test_subject_ingest.py``.
-"""
-
 from __future__ import annotations
 
 import sqlite3
@@ -51,7 +43,6 @@ def test_pi_lane_refuses_split_oracle_before_spend(
     monkeypatch: pytest.MonkeyPatch,
     scorer_name: str,
 ) -> None:
-    """#944: a split-oracle name refuses before any subprocess runs."""
     fake = _fake_for(tmp_path, skills)
     _install(monkeypatch, fake)
     spec = replace(_spec(tmp_path, skills), scorer_name=scorer_name)

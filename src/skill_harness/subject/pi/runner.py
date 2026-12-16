@@ -105,11 +105,7 @@ class RuntimeVersionMismatchError(PiPairedRunError):
 
 
 class SplitOracleUnsupportedError(PiPairedRunError):
-    """The spec names a split-oracle scorer. Refuses before spend.
-
-    A Pi spec carries one ``oracle_command``, so it can never produce both
-    split scores, and the write path would refuse the run after every epoch.
-    """
+    """The spec names a split-oracle scorer. Refuses before spend."""
 
 
 class EpochExecutionError(PiPairedRunError):
@@ -212,13 +208,13 @@ def validate_pre_spend(spec: PairedRunSpec) -> PreSpendValidation:
     Ordered cheapest-first so the most common misconfiguration refuses
     before anything is executed at all:
 
-    0. the scorer name, which must not name the split oracle (no subprocess);
-    1. parser/capture identity vs the declared identity (no subprocess);
-    2. the live runtime version (``pi --version`` is a subprocess, but not a
+    1. the scorer name, which must not name the split oracle (no subprocess);
+    2. parser/capture identity vs the declared identity (no subprocess);
+    3. the live runtime version (``pi --version`` is a subprocess, but not a
        provider request: it measures the binary and spends nothing);
-    3. each arm's roster, built and validated independently;
-    4. cross-arm symmetry, which no other caller performs;
-    5. the arm-shared pin, constructed once and reused by both arms.
+    4. each arm's roster, built and validated independently;
+    5. cross-arm symmetry, which no other caller performs;
+    6. the arm-shared pin, constructed once and reused by both arms.
 
     :raises SplitOracleUnsupportedError: the spec names a split-oracle scorer,
         which one oracle command cannot satisfy.
