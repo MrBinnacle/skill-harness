@@ -4,7 +4,15 @@
 (`src/skill_harness/subject/pi/runner.py`) and the container-boundary fix in
 `launcher.py`. **Generator:** `scripts/mutation_receipt.py --select mr-`.
 **Machine-readable record:** `docs/assurance/pi-driver-wiring-mutation-receipt.json`.
-**Latest generation, 2026-12-15 (UTC), #944.** `validate_pre_spend` now
+**Latest generation, 2026-12-16 (UTC), #952.** The launcher now maps an
+oracle timeout (`subprocess.TimeoutExpired`) to `PiLaunchError`, so the
+launcher digest moved; the runner digest is unchanged from #944. At commit
+`8121fa9`, the generator reran the four driver mutants and the same named
+tests killed all four. The timeout refusal is covered by
+`test_subject_pi_runner.py::test_oracle_timeout_refuses_before_evidence`,
+not by a registered mutant.
+
+**Generation, 2026-12-15 (UTC), #944.** `validate_pre_spend` now
 refuses a split-oracle `scorer_name` before its other checks, which changed
 the runner digest. At commit `a642112`, the generator reran the four driver
 mutants and the same named tests killed all four. The new refusal has its
@@ -27,7 +35,7 @@ host-specific scratch root in its recorded module paths.
 **Current content pins:** `src/skill_harness/subject/pi/runner.py` at
 `sha256:cdfc408c3bd5c6a906179a9e7916a8a0a6eaea86ed22a98853d8d32dba7819b7` and
 `src/skill_harness/subject/pi/launcher.py` at
-`sha256:e2c59a26358834052978e07f58ebb66f69dd98105a74f33ed9331e27730bad7e`.
+`sha256:d334d5920b48230d692f69417e7482c783a39714ee7991e713c38e8eaaf27794`.
 `tests/test_mutation_receipt.py` checks these digests, not the generation commit.
 
 **Fourth generation, 2026-10-15.** `67c324e` removed the `validated` keyword
