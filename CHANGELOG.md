@@ -157,7 +157,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `outcome_type` and no completion lattice. The write path now refuses any
   epoch named `invariant_oracle` or `completion_oracle` that lacks either
   split score, before any row is written. Oracle metric identity moves to
-  0.5.2.
+  0.5.2. The Pi pre-spend gate, `validate_pre_spend`, now refuses a spec
+  whose `scorer_name` names either split scorer with
+  `SplitOracleUnsupportedError`, before any subprocess runs. A Pi spec carries
+  one oracle command, so such a run could never produce both scores and used
+  to spend every epoch before the write path refused it.
 
 - **A split-oracle paired task logs both registered scores (#611).**
   `build_paired_tasks` attached one scorer per task, so
