@@ -5,11 +5,13 @@
 `ParsedEvalLog` seam. **Generator:** `scripts/mutation_receipt.py --select pi-`.
 **Machine-readable record:** `docs/assurance/pi-adapter-refusal-mutation-receipt.json`.
 **Pinned by content, not by commit:** `src/skill_harness/subject/pi/launcher.py`
-at `sha256:e2c59a26358834052978e07f58ebb66f69dd98105a74f33ed9331e27730bad7e` and
+at `sha256:d334d5920b48230d692f69417e7482c783a39714ee7991e713c38e8eaaf27794` and
 `src/skill_harness/subject/pi/parser.py` at
 `sha256:6c4de4df5f2de3e1d7ef4a880c327fbb3e575a19651bd10514491bd8d8a59446`.
-**Commit at generation:** `1800f47` — informational only; currency is checked
+**Commit at generation:** `d11d6c4` — informational only; currency is checked
 against the digests above by `tests/test_mutation_receipt.py`.
+
+**Regenerated 2026-12-16 for #952.** `run_oracle_command` now maps `subprocess.TimeoutExpired` to `PiLaunchError`, so an oracle timeout is a typed apparatus refusal before any evidence is assembled. The three registered refusal mutants still fail their named tests. The timeout refusal is covered by the FakePi driver test, not by a registered mutant.
 
 **Regenerated 2026-12-15.** The parser now refuses a terminal failure even when an earlier assistant turn stopped. Each of the three registered refusal mutants still fails its named test. Separate driver tests cover error and abort after a prior stop.
 
@@ -43,6 +45,11 @@ They are apparatus validation; the scientific refusal predicates
 - **Mid-epoch identity** (`_verify_identity`): a second `model_change` session
   entry means the subject changed mid-epoch. That is an apparatus error, not
   metadata; the epoch is refused before ingest.
+
+The launcher also maps an oracle timeout (`subprocess.TimeoutExpired`) to
+`PiLaunchError`, so the CLI reports it as an apparatus refusal before any
+evidence is assembled. That executor failure is covered by the FakePi driver
+test, not by a registered mutant.
 
 ## Results
 
