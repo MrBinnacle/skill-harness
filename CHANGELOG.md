@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- Removed `subject.validate_oracle.validate_discrimination_cases`. It returned agreement
+  with fixed shell commands without running the supplied oracles. Prepare each state
+  and call `validate_oracle_command` with its expected exit code instead.
+
 ### Added
 
 - **`run process-read` counts named process assertions over stored traces (#612).**
