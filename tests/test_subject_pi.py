@@ -503,7 +503,8 @@ def test_parse_reads_an_event_holding_a_unicode_line_separator(
     note = {"t": "2026-09-09T20:07:26Z", "name": "note", "data": {"text": f"a{codepoint}b"}}
     raw_note = json.dumps(note, ensure_ascii=False)
     assert codepoint in raw_note
-    events_path.write_text(raw_note + "\n" + events_path.read_text(encoding="utf-8"), "utf-8")
+    # Bytes, not write_text: text mode on Windows would rewrite each LF as CRLF.
+    events_path.write_bytes(raw_note.encode("utf-8") + b"\n" + events_path.read_bytes())
 
     sample, report = parse_epoch(
         _spec(capture, "full", skill_dir=skill_dir, baseline_dir=baseline_dir, pin=pin)
@@ -526,9 +527,8 @@ def test_parse_still_refuses_a_malformed_event_at_its_line(
         roster=["baseline-skill", "rebase-trap"],
     )
     events_path = capture / "events.jsonl"
-    events_path.write_text(
-        "\r\n\r\n{not json\r\n" + events_path.read_text(encoding="utf-8"), "utf-8"
-    )
+    # Bytes, not write_text: text mode on Windows would turn CRLF into CR CR LF.
+    events_path.write_bytes(b"\r\n\r\n{not json\r\n" + events_path.read_bytes())
     with pytest.raises(CaptureIncompleteError, match=r"malformed events stream .* line 3"):
         parse_epoch(_spec(capture, "full", skill_dir=skill_dir, baseline_dir=baseline_dir, pin=pin))
 
