@@ -8,7 +8,8 @@ Scenario-level keys make the failure cases: "status" (an HTTP error instead of
 a reply), "omit_usage" (a reply that reports no usage), "truncate" (a stream cut
 off before message_stop), "delay" (seconds to wait before replying) and
 "expect_bearer" (answer 401 unless the request carries exactly
-"Authorization: Bearer <value>" and no x-api-key).
+"Authorization: Bearer <value>" and no x-api-key) and "workspace" (the
+anthropic-workspace-id every reply carries, default "wrkspc_fake"; null sends none).
 
 usage: python3 fake_provider.py PORT SCENARIO.json
 """
@@ -117,6 +118,14 @@ class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def scope_headers(self):
+        ws = SCEN.get("workspace", "wrkspc_fake")  # null: send no workspace header
+        if ws:
+            self.send_header("anthropic-workspace-id", ws)
+        self.send_header("anthropic-organization-id", "org-fake")
+        self.send_header("request-id", "req_fake")
+        self.send_header("x-fake-secret", "must-not-be-recorded")
+
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}")
         n = json.dumps(body.get("messages", [])).count('"type": "tool_result"')
@@ -134,6 +143,7 @@ class H(BaseHTTPRequestHandler):
             self.send_response(401)
             self.send_header("content-type", "application/json")
             self.send_header("content-length", str(len(data)))
+            self.scope_headers()
             self.end_headers()
             self.wfile.write(data)
             return
@@ -144,6 +154,7 @@ class H(BaseHTTPRequestHandler):
             self.send_response(SCEN["status"])
             self.send_header("content-type", "application/json")
             self.send_header("content-length", str(len(data)))
+            self.scope_headers()
             self.end_headers()
             self.wfile.write(data)
             return
@@ -151,6 +162,7 @@ class H(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("content-type", "text/event-stream")
         self.send_header("content-length", str(len(data)))
+        self.scope_headers()
         self.end_headers()
         self.wfile.write(data)
 

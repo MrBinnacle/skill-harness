@@ -52,6 +52,9 @@ IN_MAX = max(PRICE["input"], PRICE["cache_write_5m"], PRICE["cache_write_1h"])
 UPSTREAM = CFG["upstream"].rstrip("/")
 KEY = CFG.get("upstream_key_env") and __import__("os").environ.get(CFG["upstream_key_env"], "")
 TOKEN_CMD = CFG.get("upstream_token_cmd")
+EXPECT_WS = CFG.get("expect_workspace")
+# Non-secret billing-scope headers, recorded per request; no other response header is kept.
+SCOPE_HEADERS = ("anthropic-workspace-id", "anthropic-organization-id", "request-id")
 
 
 def bearer() -> str:
@@ -472,12 +475,14 @@ class H(BaseHTTPRequestHandler):
         elif KEY:
             hdr["x-api-key"] = KEY
         req = urllib.request.Request(UPSTREAM + self.path, data=raw, headers=hdr, method="POST")
-        code, ctype, data = 0, "", b""
+        code, ctype, data, scope = 0, "", b"", {}
         try:
             with urllib.request.urlopen(req, timeout=600) as r:
                 code, ctype, data = r.status, r.headers.get("content-type", ""), r.read()
+                scope = {h: r.headers[h] for h in SCOPE_HEADERS if h in r.headers}
         except urllib.error.HTTPError as e:
             code, ctype, data = e.code, e.headers.get("content-type", ""), e.read()
+            scope = {h: e.headers[h] for h in SCOPE_HEADERS if h in e.headers}
         except (urllib.error.URLError, OSError) as e:
             data = json.dumps(
                 {"type": "error", "error": {"type": "api_error", "message": f"boundary: {e}"}}
@@ -494,6 +499,13 @@ class H(BaseHTTPRequestHandler):
             problems.append(
                 f"accounting: charged ${cost:.4f} exceeds the ${worst:.4f} reservation "
                 f"on reviewer request {n}"
+            )
+        # A void epoch forwards nothing more (the halt check above), so this stops the run's spend
+        # in an unexpected workspace after one request.
+        if EXPECT_WS and code and scope.get("anthropic-workspace-id") != EXPECT_WS:
+            problems.append(
+                f"accounting: workspace mismatch on reviewer request {n} "
+                f"(expected {EXPECT_WS}, got {scope.get('anthropic-workspace-id') or 'none'})"
             )
         # Unknown usage stays charged at its worst case.
         charged = ledger.settle(LEDGER, key, cost, "; ".join(problems))
@@ -514,6 +526,7 @@ class H(BaseHTTPRequestHandler):
             {
                 "request": body,
                 "status": code,
+                "response_headers": scope,
                 "usage": u,
                 "reserved_usd": worst,
                 "charged_usd": charged,

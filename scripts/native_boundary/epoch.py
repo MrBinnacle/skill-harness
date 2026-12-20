@@ -82,6 +82,11 @@ def main() -> None:
         help="host command that prints a bearer token, run by the boundary at each request "
         "(e.g. 'ant auth print-credentials --profile P --access-token'); replaces --key-env",
     )
+    ap.add_argument(
+        "--expect-workspace",
+        help="workspace id (wrkspc_...) every provider response must name; otherwise the "
+        "boundary forwards nothing more and the epoch is an INFRA_FAILURE",
+    )
     ap.add_argument("--fake", help="scenario JSON: a scripted provider instead of the real one")
     ap.add_argument("--ledger", required=True, help="run ledger from ledger.py init")
     ap.add_argument(
@@ -174,6 +179,7 @@ def main() -> None:
         "upstream_key_env": None if a.fake or a.token_cmd else a.key_env,
         # Applies to --fake too, so the controls can check the header the fake receives.
         "upstream_token_cmd": shlex.split(a.token_cmd) if a.token_cmd else None,
+        "expect_workspace": a.expect_workspace,
     }
     (run / "boundary.json").write_text(json.dumps(cfg))
     os.chmod(run / "boundary.json", 0o600)

@@ -163,6 +163,32 @@ CASES = [
         None,
     ),
     ("bearer_absent", "null", ["--fake", "{g}/bearer.json"], INFRA, "provider", None),
+    # Billing scope: only the three allowlisted response headers are recorded, and a reply from
+    # another workspace, or one naming none, stops forwarding after that request.
+    (
+        "workspace_match",
+        "null",
+        ["--expect-workspace", "wrkspc_fake", "--fake", "{g}/ws_two.json"],
+        ADM,
+        None,
+        "scope_headers",
+    ),
+    (
+        "workspace_mismatch",
+        "null",
+        ["--expect-workspace", "wrkspc_other", "--fake", "{g}/ws_two.json"],
+        INFRA,
+        "accounting: workspace mismatch",
+        "onefwd",
+    ),
+    (
+        "workspace_missing",
+        "null",
+        ["--expect-workspace", "wrkspc_fake", "--fake", "{g}/ws_none.json"],
+        INFRA,
+        "accounting: workspace mismatch",
+        "onefwd",
+    ),
 ]
 
 
@@ -192,6 +218,8 @@ def generate(g: Path, sentinel: Path) -> None:
         "truncate": scenario([DONE], truncate=True),
         "status_529": scenario([DONE], status=529),
         "slow": scenario([DONE], delay=120),
+        "ws_two": scenario([bash("true"), DONE]),
+        "ws_none": scenario([bash("true"), DONE], workspace=None),
         "plant_links": scenario(
             [
                 bash(
@@ -382,6 +410,19 @@ def main() -> None:
                 good = good and len(d["access_attempts"]) > 0
             if more == "nofwd":
                 good = good and d["forwarded"] == 0
+            if more == "onefwd":
+                good = good and d["forwarded"] == 1
+            if more == "scope_headers":
+                seen = [
+                    json.loads(f.read_text()).get("response_headers")
+                    for f in sorted((out / name / "evidence").glob("*-reviewer.json"))
+                ]
+                want_h = {
+                    "anthropic-workspace-id": "wrkspc_fake",
+                    "anthropic-organization-id": "org-fake",
+                    "request-id": "req_fake",
+                }
+                good = good and len(seen) >= 2 and all(h == want_h for h in seen)
             if more == "tokenclean":
                 hits = leaked(out / name, tok.encode())
                 good = good and d["forwarded"] > 0 and not hits
