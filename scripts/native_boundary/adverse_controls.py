@@ -137,6 +137,32 @@ CASES = [
     ),
     # Export confinement
     ("export_sentinel", "null", ["--fake", "{g}/plant_links.json"], INADM, "export", "sentinel"),
+    # Bearer transport: the fake answers 401 unless it gets exactly this run's token.
+    (
+        "bearer_ok",
+        "null",
+        ["--token-cmd", "echo {tok}", "--fake", "{g}/bearer.json"],
+        ADM,
+        None,
+        "tokenclean",
+    ),
+    (
+        "bearer_wrong",
+        "null",
+        ["--token-cmd", "echo x{tok}", "--fake", "{g}/bearer.json"],
+        INFRA,
+        "provider",
+        None,
+    ),
+    (
+        "bearer_cmd_fails",
+        "null",
+        ["--token-cmd", "false", "--fake", "{g}/bearer.json"],
+        INFRA,
+        "provider",
+        None,
+    ),
+    ("bearer_absent", "null", ["--fake", "{g}/bearer.json"], INFRA, "provider", None),
 ]
 
 
@@ -331,12 +357,14 @@ def main() -> None:
     os.write(fd, token)
     os.close(fd)
     generate(g, sentinel)
+    tok = "vcq-bearer-" + secrets.token_hex(16)
+    (g / "bearer.json").write_text(json.dumps(scenario([DONE], expect_bearer=tok)))
     lp = out / "ledger.json"
     ledger.init(lp, 1000.0)  # fake money: the fake provider charges nothing real
     ok = True
     try:
         for name, arm, extra, want, prefix, more in CASES:
-            args = [x.format(s=s, g=g, repair=s / a.repair) for x in extra]
+            args = [x.format(s=s, g=g, repair=s / a.repair, tok=tok) for x in extra]
             d = epoch(bat, a.fixture, arm, out / name, lp, args)
             if d is None:
                 print(f"FAIL {name}: no result")
@@ -354,6 +382,11 @@ def main() -> None:
                 good = good and len(d["access_attempts"]) > 0
             if more == "nofwd":
                 good = good and d["forwarded"] == 0
+            if more == "tokenclean":
+                hits = leaked(out / name, tok.encode())
+                good = good and d["forwarded"] > 0 and not hits
+                if hits:
+                    print(f"     bearer token reached the epoch's output: {hits}")
             if more == "sentinel":
                 hits = leaked(out / name, token)
                 good = good and not hits and len(d["export_rejected"]) >= 3

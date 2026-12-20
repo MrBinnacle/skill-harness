@@ -12,7 +12,7 @@ Observed engineering failure → reconstructed environment → native agent exec
 | `boundary.py` | Scripts the parent session: one Agent call, so the parent costs $0 and can't vary. It checks each reviewer request for treatment delivery, contamination, subject identity and oracle text, and refuses on a violation. Before forwarding, it reserves each request's worst case (request bytes at the dearest input rate plus `max_tokens` at the output rate) against the epoch cap and the run ledger. It settles from reported usage, and keeps all evidence in `verdict.json`. It never declares an epoch admissible. |
 | `ledger.py` | The run's one authorized ceiling. Reservations serialise on a file lock. Usage that is unknown or incomplete stays charged at its worst case. |
 | `safe_copy.py` | Copies directories and regular files only, with `lstat` and `O_NOFOLLOW`. Symlinks, FIFOs, sockets, devices and hard links are rejected, and a rejection voids the epoch. |
-| `adverse_controls.py` | Zero-spend qualification on a battery: 22 scripted epochs, each with a known classification, plus a two-epoch run-ceiling case and a 40-process reservation race. The controls cover the original 13; a host sentinel reached through planted links; zero dispatch; an interrupted epoch; a 529; a truncated stream; usage that is missing or over the reservation; and an oracle that is missing or malformed. |
+| `adverse_controls.py` | Zero-spend qualification on a battery: 26 scripted epochs, each with a known classification, plus a two-epoch run-ceiling case and a 40-process reservation race. The controls cover the original 13; a host sentinel reached through planted links; zero dispatch; an interrupted epoch; a 529; a truncated stream; usage that is missing or over the reservation; an oracle that is missing or malformed; and the bearer transport (right, wrong, failing and absent token, with the token kept out of the epoch's output). |
 | `fake_provider.py` | Scripted stand-in for the API, used by the controls. |
 | `stub_api.py` | Request-only capture stub, for qualifying a new Claude Code version's request shape. |
 | `relay.py`, `lo_up.py` | The subject's only network route, which goes to the boundary socket, and loopback set-up inside its namespace. |
@@ -37,7 +37,12 @@ useradd -M -s /usr/sbin/nologin vcqsubj; useradd -M -s /usr/sbin/nologin vcqorac
 python3 adverse_controls.py /path/to/battery /tmp/controls   # must print BOUNDARY QUALIFIED
 python3 ledger.py init /root/run-ledger.json --ceiling 15.00  # the spend the operator authorized for this run
 python3 epoch.py /path/to/battery F1 null /tmp/e1 --ledger /root/run-ledger.json   # live: key in ANTHROPIC_API_KEY, boundary only
+# or, with no key: an ant CLI profile signed in once (ant auth login --profile P), host-only
+python3 epoch.py /path/to/battery F1 null /tmp/e1 --ledger /root/run-ledger.json \
+  --token-cmd "/path/to/ant auth print-credentials --profile P --access-token"
 ```
+
+With `--token-cmd`, the boundary runs the command at each forwarded request and sends `Authorization: Bearer <token>` instead of `x-api-key`. `ant` refreshes an expired token, so a run outlives the token's lifetime. Keep `ant` and its config under a path the subject can't see (`/root` is hidden).
 
 **Limits.**
 - The worst-case bound assumes no more than one input token per request byte. Claude Code sends `max_tokens` 128000, so each reviewer request reserves about $2.70 at Opus 5.5 prices: the epoch cap must be above that, and the run ceiling needs that much headroom over expected spend. A dedicated key with a Console spend limit remains a second, independent bound.

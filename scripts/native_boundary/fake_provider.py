@@ -6,7 +6,9 @@ boundary's pricing and spend cap can be exercised.
 
 Scenario-level keys make the failure cases: "status" (an HTTP error instead of
 a reply), "omit_usage" (a reply that reports no usage), "truncate" (a stream cut
-off before message_stop) and "delay" (seconds to wait before replying).
+off before message_stop), "delay" (seconds to wait before replying) and
+"expect_bearer" (answer 401 unless the request carries exactly
+"Authorization: Bearer <value>" and no x-api-key).
 
 usage: python3 fake_provider.py PORT SCENARIO.json
 """
@@ -122,6 +124,19 @@ class H(BaseHTTPRequestHandler):
         turn = dict(turns[min(n, len(turns) - 1)])
         turn["n"] = n
         time.sleep(SCEN.get("delay", 0))
+        want = SCEN.get("expect_bearer")
+        if want and (
+            self.headers.get("authorization") != f"Bearer {want}" or self.headers.get("x-api-key")
+        ):
+            data = json.dumps(
+                {"type": "error", "error": {"type": "authentication_error", "message": "fake"}}
+            ).encode()
+            self.send_response(401)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if SCEN.get("status"):
             data = json.dumps(
                 {"type": "error", "error": {"type": "overloaded_error", "message": "fake"}}

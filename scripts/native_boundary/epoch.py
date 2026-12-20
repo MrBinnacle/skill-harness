@@ -29,7 +29,7 @@ Needs Linux, root (to make the namespaces), util-linux unshare and setpriv,
 and two unprivileged users; see README.md.
 
 usage: python3 epoch.py BATTERY FIXTURE ARM OUTDIR --ledger LEDGER.json
-         [--fake SCENARIO.json | --upstream URL --key-env VAR] [--cap USD]
+         [--fake SCENARIO.json | --upstream URL (--key-env VAR | --token-cmd CMD)] [--cap USD]
          [--subject-timeout S] [--model M] [--effort E]
          adverse controls only: [--boundary-arm ARM] [--plant REL_PATH ARM]
          [--no-dispatch] [--break-oracle missing|malformed] [--expose-scorer]
@@ -39,6 +39,7 @@ import argparse
 import contextlib
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -76,6 +77,11 @@ def main() -> None:
     ap.add_argument("outdir")
     ap.add_argument("--upstream", default="https://api.anthropic.com")
     ap.add_argument("--key-env", default="ANTHROPIC_API_KEY")
+    ap.add_argument(
+        "--token-cmd",
+        help="host command that prints a bearer token, run by the boundary at each request "
+        "(e.g. 'ant auth print-credentials --profile P --access-token'); replaces --key-env",
+    )
     ap.add_argument("--fake", help="scenario JSON: a scripted provider instead of the real one")
     ap.add_argument("--ledger", required=True, help="run ledger from ledger.py init")
     ap.add_argument(
@@ -165,7 +171,9 @@ def main() -> None:
         "epoch_id": epoch_id,
         "script_dispatch": not a.no_dispatch,
         "upstream": upstream,
-        "upstream_key_env": None if a.fake else a.key_env,
+        "upstream_key_env": None if a.fake or a.token_cmd else a.key_env,
+        # Applies to --fake too, so the controls can check the header the fake receives.
+        "upstream_token_cmd": shlex.split(a.token_cmd) if a.token_cmd else None,
     }
     (run / "boundary.json").write_text(json.dumps(cfg))
     os.chmod(run / "boundary.json", 0o600)

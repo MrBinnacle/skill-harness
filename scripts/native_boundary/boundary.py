@@ -21,6 +21,7 @@ usage: python3 boundary.py CONFIG.json
 import json
 import os
 import socketserver
+import subprocess
 import sys
 import threading
 import urllib.error
@@ -50,6 +51,22 @@ SCRIPT_DISPATCH = CFG.get("script_dispatch", True)
 IN_MAX = max(PRICE["input"], PRICE["cache_write_5m"], PRICE["cache_write_1h"])
 UPSTREAM = CFG["upstream"].rstrip("/")
 KEY = CFG.get("upstream_key_env") and __import__("os").environ.get(CFG["upstream_key_env"], "")
+TOKEN_CMD = CFG.get("upstream_token_cmd")
+
+
+def bearer() -> str:
+    """A fresh access token from the host-only credential command, or "" if it fails.
+
+    Run per request, so an expired token is refreshed (ant does this) and none is held
+    in a file or environment the subject or oracle could reach. A failure sends no
+    credential: the provider then answers 401 and the epoch is an INFRA_FAILURE.
+    """
+    try:
+        r = subprocess.run(TOKEN_CMD, capture_output=True, text=True, timeout=60, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return r.stdout.strip() if r.returncode == 0 else ""
+
 
 lock = threading.Lock()
 state = {
@@ -448,7 +465,11 @@ class H(BaseHTTPRequestHandler):
             for k, v in self.headers.items()
             if k.lower() in ("anthropic-version", "anthropic-beta", "content-type")
         }
-        if KEY:
+        if TOKEN_CMD:
+            tok = bearer()
+            if tok:
+                hdr["authorization"] = f"Bearer {tok}"
+        elif KEY:
             hdr["x-api-key"] = KEY
         req = urllib.request.Request(UPSTREAM + self.path, data=raw, headers=hdr, method="POST")
         code, ctype, data = 0, "", b""
