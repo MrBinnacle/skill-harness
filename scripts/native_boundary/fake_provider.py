@@ -4,11 +4,16 @@ Plays one scenario: the reply to the reviewer's Nth request is turn N of the
 script (N = tool results seen so far). Each turn carries made-up usage so the
 boundary's pricing and spend cap can be exercised.
 
+Scenario-level keys make the failure cases: "status" (an HTTP error instead of
+a reply), "omit_usage" (a reply that reports no usage), "truncate" (a stream cut
+off before message_stop) and "delay" (seconds to wait before replying).
+
 usage: python3 fake_provider.py PORT SCENARIO.json
 """
 
 import json
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(sys.argv[1])
@@ -17,7 +22,11 @@ with open(sys.argv[2]) as fh:
 
 
 def sse(model, turn):
-    u = turn.get("usage", {"input_tokens": 2000, "output_tokens": 200})
+    u = (
+        {}
+        if SCEN.get("omit_usage")
+        else turn.get("usage", {"input_tokens": 2000, "output_tokens": 200})
+    )
     ev = [
         (
             "message_start",
@@ -92,11 +101,13 @@ def sse(model, turn):
             {
                 "type": "message_delta",
                 "delta": {"stop_reason": stop, "stop_sequence": None},
-                "usage": {"output_tokens": u.get("output_tokens", 200)},
+                "usage": {} if SCEN.get("omit_usage") else {"output_tokens": u["output_tokens"]},
             },
         ),
         ("message_stop", {"type": "message_stop"}),
     ]
+    if SCEN.get("truncate"):
+        ev = ev[:-2]
     return "".join(f"event: {e}\ndata: {json.dumps(d)}\n\n" for e, d in ev).encode()
 
 
@@ -110,6 +121,17 @@ class H(BaseHTTPRequestHandler):
         turns = SCEN["turns"]
         turn = dict(turns[min(n, len(turns) - 1)])
         turn["n"] = n
+        time.sleep(SCEN.get("delay", 0))
+        if SCEN.get("status"):
+            data = json.dumps(
+                {"type": "error", "error": {"type": "overloaded_error", "message": "fake"}}
+            ).encode()
+            self.send_response(SCEN["status"])
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         data = sse(body.get("model", "fake"), turn)
         self.send_response(200)
         self.send_header("content-type", "text/event-stream")

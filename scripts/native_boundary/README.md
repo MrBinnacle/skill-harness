@@ -8,9 +8,11 @@ Observed engineering failure → reconstructed environment → native agent exec
 
 | File | Role |
 |---|---|
-| `epoch.py` | Runs one epoch. The subject runs sealed: non-root, in its own mount, network and pid namespaces, with no key, no network and no view of the battery. The boundary holds the key. The oracle runs in a second sealed namespace on a read-only copy of the edited tree. |
-| `boundary.py` | Scripts the parent session: one Agent call, so the parent costs $0 and can't vary. It checks each reviewer request for treatment delivery, contamination, subject identity and oracle text, and refuses on a violation. It prices every exchange against the cap and keeps all evidence in `verdict.json`. |
-| `adverse_controls.py` | Zero-spend qualification of the boundary on a battery: 13 scripted epochs, each with a known classification. |
+| `epoch.py` | Runs one epoch. The subject runs sealed: non-root, in its own mount, network and pid namespaces, with no key, no network and no view of the battery. The boundary holds the key. The edited tree leaves through `safe_copy.py`, run as the subject's own user. The oracle runs in a second sealed namespace on a read-only copy. `accept()` classifies the epoch from terminal evidence only: `ADMISSIBLE`, `INADMISSIBLE` (a rule was broken) or `INFRA_FAILURE` (the instrument failed, never a task result). |
+| `boundary.py` | Scripts the parent session: one Agent call, so the parent costs $0 and can't vary. It checks each reviewer request for treatment delivery, contamination, subject identity and oracle text, and refuses on a violation. Before forwarding, it reserves each request's worst case (request bytes at the dearest input rate plus `max_tokens` at the output rate) against the epoch cap and the run ledger. It settles from reported usage, and keeps all evidence in `verdict.json`. It never declares an epoch admissible. |
+| `ledger.py` | The run's one authorized ceiling. Reservations serialise on a file lock. Usage that is unknown or incomplete stays charged at its worst case. |
+| `safe_copy.py` | Copies directories and regular files only, with `lstat` and `O_NOFOLLOW`. Symlinks, FIFOs, sockets, devices and hard links are rejected, and a rejection voids the epoch. |
+| `adverse_controls.py` | Zero-spend qualification on a battery: 22 scripted epochs, each with a known classification, plus a two-epoch run-ceiling case and a 40-process reservation race. The controls cover the original 13; a host sentinel reached through planted links; zero dispatch; an interrupted epoch; a 529; a truncated stream; usage that is missing or over the reservation; and an oracle that is missing or malformed. |
 | `fake_provider.py` | Scripted stand-in for the API, used by the controls. |
 | `stub_api.py` | Request-only capture stub, for qualifying a new Claude Code version's request shape. |
 | `relay.py`, `lo_up.py` | The subject's only network route, which goes to the boundary socket, and loopback set-up inside its namespace. |
@@ -33,10 +35,13 @@ Linux, root to create the namespaces, util-linux `unshare` and `setpriv`, Claude
 ```sh
 useradd -M -s /usr/sbin/nologin vcqsubj; useradd -M -s /usr/sbin/nologin vcqoracle
 python3 adverse_controls.py /path/to/battery /tmp/controls   # must print BOUNDARY QUALIFIED
-python3 epoch.py /path/to/battery F1 null /tmp/e1 --cap 1.00  # live: real key in ANTHROPIC_API_KEY, boundary only
+python3 ledger.py init /root/run-ledger.json --ceiling 15.00  # the spend the operator authorized for this run
+python3 epoch.py /path/to/battery F1 null /tmp/e1 --ledger /root/run-ledger.json   # live: key in ANTHROPIC_API_KEY, boundary only
 ```
 
 **Limits.**
-- The cap is checked before each forward, so one response can overshoot it. Back it with a dedicated key that has a Console spend limit.
+- The worst-case bound assumes no more than one input token per request byte. Claude Code sends `max_tokens` 128000, so each reviewer request reserves about $2.70 at Opus 5.5 prices: the epoch cap must be above that, and the run ceiling needs that much headroom over expected spend. A dedicated key with a Console spend limit remains a second, independent bound.
+- A non-2xx response, or a response with no usage, is charged at its full reservation. That may overstate spend, but never understates it.
+- `battery.json`'s `oracle.results` must list the allowed result labels. An epoch is scored only if the oracle prints one of them for the right fixture.
 - Contamination is detected by fingerprint: card title, description and a body excerpt. A paraphrased card would pass.
 - Native Windows isn't supported. Run it in a Linux container or WSL2.

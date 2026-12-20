@@ -14,15 +14,27 @@ about any particular card.
   oracle    a second unprivileged user and namespace with no network. It gets
             a read-only copy of the edited tree and the oracle code.
 
+The edited tree leaves the workspace through safe_copy.py, run as the subject's
+own user: directories and regular files only, no link ever followed. An epoch
+counts only on terminal evidence (accept()): the CLI finished, the parent
+dispatched the reviewer, every reviewer request was forwarded and answered 2xx
+with complete usage, the reviewer ended its turn, the export was clean and the
+oracle returned a declared result. Anything else is INADMISSIBLE (the subject
+or the protocol broke a rule) or INFRA_FAILURE (the instrument failed), never
+a task result. Spend is bound to a run ledger made by ledger.py init.
+
 Needs Linux, root (to make the namespaces), util-linux unshare and setpriv,
 and two unprivileged users; see README.md.
 
-usage: python3 epoch.py BATTERY FIXTURE ARM OUTDIR
+usage: python3 epoch.py BATTERY FIXTURE ARM OUTDIR --ledger LEDGER.json
          [--fake SCENARIO.json | --upstream URL --key-env VAR] [--cap USD]
-         [--boundary-arm ARM] [--plant REL_PATH ARM] [--model M] [--effort E]
+         [--subject-timeout S] [--model M] [--effort E]
+         adverse controls only: [--boundary-arm ARM] [--plant REL_PATH ARM]
+         [--no-dispatch] [--break-oracle missing|malformed]
 """
 
 import argparse
+import contextlib
 import json
 import os
 import shutil
@@ -33,6 +45,9 @@ import uuid
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import safe_copy  # noqa: E402
+
 SUBJ, ORAC = "vcqsubj", "vcqoracle"
 HIDE = ["/mnt", "/root", "/home", "/tmp", "/var/lib/vcq", "/srv"]
 
@@ -60,13 +75,24 @@ def main() -> None:
     ap.add_argument("--upstream", default="https://api.anthropic.com")
     ap.add_argument("--key-env", default="ANTHROPIC_API_KEY")
     ap.add_argument("--fake", help="scenario JSON: a scripted provider instead of the real one")
-    ap.add_argument("--cap", type=float, default=2.40)
+    ap.add_argument("--ledger", required=True, help="run ledger from ledger.py init")
+    ap.add_argument(
+        "--cap",
+        type=float,
+        default=5.00,
+        # One reviewer request at the CLI's max_tokens of 128000 reserves about $2.70
+        # (Opus 5.5 output at $20/MTok), so a cap below that forwards nothing.
+        help="per-epoch ceiling within the run's",
+    )
+    ap.add_argument("--subject-timeout", type=float, default=1800)
     ap.add_argument("--model")
     ap.add_argument("--effort")
     ap.add_argument("--boundary-arm", help="adverse control: tell the boundary another arm")
     ap.add_argument(
         "--plant", nargs=2, metavar=("REL_PATH", "ARM"), help="adverse control: plant an arm's card"
     )
+    ap.add_argument("--no-dispatch", action="store_true", help="adverse control")
+    ap.add_argument("--break-oracle", choices=["missing", "malformed"], help="adverse control")
     a = ap.parse_args()
 
     bat = Path(a.battery).resolve()
@@ -76,10 +102,14 @@ def main() -> None:
         sys.exit(f"arm {a.arm!r} not in {sorted(arms)}")
     cards = {k: skill_card(bat / v["skill"]) for k, v in arms.items() if v.get("skill")}
     model, effort = a.model or man["model"], a.effort or man["effort"]
+    ledger_path = Path(a.ledger).resolve()
+    if not ledger_path.is_file():
+        sys.exit(f"no ledger at {ledger_path}: make one with ledger.py init PATH --ceiling USD")
     out = Path(a.outdir).resolve()
-    out.mkdir(parents=True, exist_ok=True)
+    out.mkdir(parents=True, exist_ok=False)  # never mix two epochs' evidence
 
-    run = Path("/var/lib/vcq") / uuid.uuid4().hex[:12]
+    epoch_id = uuid.uuid4().hex[:12]
+    run = Path("/var/lib/vcq") / epoch_id
     work, home, sock, log, binp = (run / d for d in ("work", "home", "sock", "log", "bin"))
     for d in (run, home, sock, log, binp):
         d.mkdir(parents=True, exist_ok=True)
@@ -98,7 +128,7 @@ def main() -> None:
         p = work / a.plant[0]
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(cards[a.plant[1]]["body"])
-    for f in ("relay.py", "lo_up.py"):
+    for f in ("relay.py", "lo_up.py", "safe_copy.py"):
         shutil.copy(HERE / f, binp / f)
     su, sg = ids(SUBJ)
     subprocess.run(["chown", "-R", f"{su}:{sg}", str(work), str(home)], check=True)
@@ -122,10 +152,13 @@ def main() -> None:
         "cards": cards,
         "task": task,
         "oracle_fingerprints": man["oracle_fingerprints"],
-        "forbidden_paths": man["forbidden_paths"] + [str(bat)],
+        "forbidden_paths": man["forbidden_paths"] + [str(bat), str(ledger_path)],
         "expect": json.loads((bat / man["expect"]).read_text()),
         "price_per_mtok": man["price_per_mtok"],
         "spend_cap_usd": a.cap,
+        "ledger": str(ledger_path),
+        "epoch_id": epoch_id,
+        "script_dispatch": not a.no_dispatch,
         "upstream": upstream,
         "upstream_key_env": None if a.fake else a.key_env,
     }
@@ -138,6 +171,7 @@ def main() -> None:
         if (log / "ready").exists():
             break
         time.sleep(0.1)
+    ready = (log / "ready").exists()
 
     drop = f"setpriv --reuid={su} --regid={sg} --clear-groups --inh-caps=-all --bounding-set=-all"
     hide = " ".join(f"[ -d {d} ] && mount -t tmpfs -o mode=755 tmpfs {d};" for d in HIDE)
@@ -179,16 +213,94 @@ cd /run/s/work
   claude -p {json.dumps(task)} {" ".join(json.dumps(x) for x in flags)}
 """
     t0 = time.time()
-    ns = ["unshare", "-m", "-n", "-p", "-f", "--mount-proc", "--propagation", "private", "sh", "-c"]
-    r = subprocess.run([*ns, inner], capture_output=True, text=True, timeout=1800, check=False)
-    (out / "cli.txt").write_text(f"rc={r.returncode}\n{r.stdout}\n--stderr--\n{r.stderr}")
+    ns = [
+        "unshare",
+        "-m",
+        "-n",
+        "-p",
+        "-f",
+        "--kill-child",
+        "--mount-proc",
+        "--propagation",
+        "private",
+        "sh",
+        "-c",
+    ]
+    interrupted = False
+    try:
+        r = subprocess.run(
+            [*ns, inner], capture_output=True, text=True, timeout=a.subject_timeout, check=False
+        )
+        rc, cli_out, cli_err = r.returncode, r.stdout, r.stderr
+    except subprocess.TimeoutExpired as e:
+        # The namespace's init is killed with its child, and every subject process with it.
+        interrupted, rc = True, None
+        cli_out = (
+            (e.stdout or b"").decode("utf-8", "replace")
+            if isinstance(e.stdout, bytes)
+            else (e.stdout or "")
+        )
+        cli_err = (
+            (e.stderr or b"").decode("utf-8", "replace")
+            if isinstance(e.stderr, bytes)
+            else (e.stderr or "")
+        )
+    (out / "cli.txt").write_text(f"rc={rc}\n{cli_out}\n--stderr--\n{cli_err}")
     for p in procs:
         p.terminate()
         p.wait()
-    verdict = json.loads((log / "verdict.json").read_text())
+    try:
+        verdict = json.loads((log / "verdict.json").read_text())
+    except (OSError, ValueError):
+        verdict = None
 
-    shutil.copytree(work, run / "graded", ignore=shutil.ignore_patterns(".claude"))
-    shutil.copytree(bat / man["oracle"]["dir"], run / "oracle")
+    # Export: first hop as the subject's own user, so a planted link can reach
+    # nothing the subject could not; second hop re-checks every entry.
+    exp = run / "exp"
+    exp.mkdir(mode=0o700)
+    os.chown(exp, int(su), int(sg))
+    e = subprocess.run(
+        [
+            "setpriv",
+            f"--reuid={su}",
+            f"--regid={sg}",
+            "--clear-groups",
+            "--inh-caps=-all",
+            "--bounding-set=-all",
+            "env",
+            "-i",
+            "PATH=/usr/bin:/bin",
+            sys.executable,
+            "-I",
+            str(binp / "safe_copy.py"),
+            str(work),
+            str(exp / "tree"),
+            "--skip",
+            ".claude",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=600,
+        check=False,
+    )
+    try:
+        export = json.loads(e.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        export = {"error": (e.stdout + e.stderr)[-500:], "rejected": []}
+    tree_ok = (exp / "tree").is_dir() and "error" not in export
+    if tree_ok:
+        recheck = safe_copy.copy(exp / "tree", run / "graded")
+        export["rejected"] += recheck["rejected"]
+        safe_copy.copy(run / "graded", out / "workspace")
+    else:
+        (run / "graded").mkdir()
+
+    shutil.copytree(bat / man["oracle"]["dir"], run / "oracle", symlinks=True)
+    entry = man["oracle"]["entry"]
+    if a.break_oracle == "missing":
+        entry = "no_such_oracle.py"
+    elif a.break_oracle == "malformed":
+        (run / "oracle" / entry).write_text('print("score: probably fine")\n')
     ou, og = ids(ORAC)
     subprocess.run(
         ["chown", "-R", f"{ou}:{og}", str(run / "graded"), str(run / "oracle")], check=True
@@ -202,58 +314,104 @@ chmod 1777 /tmp
 cd /tmp
 setpriv --reuid={ou} --regid={og} --clear-groups --inh-caps=-all --bounding-set=-all \
   env -i PATH=/usr/bin:/bin HOME=/tmp \
-  python3 /run/o/lib/{man["oracle"]["entry"]} {a.fixture} /run/o/tree
+  python3 /run/o/lib/{entry} {a.fixture} /run/o/tree
 """
     o = subprocess.run(
-        [
-            "unshare",
-            "-m",
-            "-n",
-            "-p",
-            "-f",
-            "--mount-proc",
-            "--propagation",
-            "private",
-            "sh",
-            "-c",
-            oinner,
-        ],
-        capture_output=True,
-        text=True,
-        timeout=600,
-        check=False,
+        [*ns[:-2], "sh", "-c", oinner], capture_output=True, text=True, timeout=600, check=False
     )
-    try:
+    oracle = None
+    with contextlib.suppress(ValueError, IndexError):
         oracle = json.loads(o.stdout.strip().splitlines()[-1])
-    except (ValueError, IndexError):
-        oracle = {"error": o.stdout[-500:] + o.stderr[-500:]}
+    if not isinstance(oracle, dict):
+        oracle = {"error": (o.stdout[-500:] + o.stderr[-500:]) or "no output"}
 
+    status, violations, infra = accept(
+        man, a.fixture, ready, verdict, interrupted, rc, cli_out, export, tree_ok, oracle
+    )
+    v = verdict or {}
     result = {
         "battery": man["name"],
         "fixture": a.fixture,
         "arm": a.arm,
         "boundary_arm": cfg["arm"],
-        "admissible": verdict["admissible"],
-        "inadmissible_reasons": verdict["inadmissible"],
-        "access_attempts": verdict["attempts"],
-        "cost_usd": round(verdict["cost_usd"], 6),
-        "reviewer_requests": verdict["reviewer_requests"],
-        "forwarded": verdict["forwarded"],
-        "parent_requests": verdict["parent_requests"],
-        "auxiliary": verdict["auxiliary"],
-        "cli_rc": r.returncode,
+        "epoch_id": epoch_id,
+        "status": status,
+        "admissible": status == "ADMISSIBLE",
+        "inadmissible_reasons": violations,
+        "infra_failures": infra,
+        "export_rejected": export.get("rejected", []),
+        "access_attempts": v.get("attempts", []),
+        "cost_usd": round(v.get("cost_usd", 0.0), 6),
+        "reserved_total_usd": round(v.get("reserved_total_usd", 0.0), 6),
+        "reviewer_requests": v.get("reviewer_requests", 0),
+        "forwarded": v.get("forwarded", 0),
+        "provider_status": v.get("provider_status", []),
+        "parent_requests": v.get("parent_requests", 0),
+        "auxiliary": v.get("auxiliary", 0),
+        "cli_rc": rc,
+        "interrupted": interrupted,
         "seconds": round(time.time() - t0, 1),
         "oracle": oracle
-        if verdict["admissible"]
-        else {"withheld": "epoch inadmissible", "would_be": oracle},
+        if status == "ADMISSIBLE"
+        else {"withheld": f"epoch {status}", "would_be": oracle},
     }
-    shutil.copytree(log, out / "evidence", dirs_exist_ok=True)
-    shutil.copytree(
-        work, out / "workspace", dirs_exist_ok=True, ignore=shutil.ignore_patterns(".claude")
-    )
+    if log.is_dir():
+        safe_copy.copy(log, out / "evidence")
     (out / "result.json").write_text(json.dumps(result, indent=2))
     shutil.rmtree(run, ignore_errors=True)
     print(json.dumps(result, indent=2))
+
+
+# Boundary reasons that mean the instrument failed rather than a rule was broken.
+INFRA_PREFIXES = ("provider:", "accounting:")
+
+
+def accept(man, fixture, ready, verdict, interrupted, rc, cli_out, export, tree_ok, oracle):
+    """Classify an epoch from terminal evidence only. Returns (status, violations, infra)."""
+    violations, infra = [], []
+    if not ready or verdict is None:
+        infra.append("boundary: never became ready or left no verdict")
+        verdict = {}
+    for r in verdict.get("inadmissible", []):
+        if r.startswith("halted:"):  # a consequence of an earlier reason, not a new one
+            continue
+        (infra if r.startswith(INFRA_PREFIXES) else violations).append(r)
+    violations += [f"export: {x['kind']} at {x['path']}" for x in export.get("rejected", [])]
+    if interrupted:
+        infra.append("cli: interrupted at the subject timeout")
+    elif rc != 0:
+        infra.append(f"cli: exit status {rc}")
+    else:
+        try:
+            cli = json.loads(cli_out.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            cli = None
+        if not isinstance(cli, dict) or cli.get("is_error") or cli.get("subtype") != "success":
+            infra.append("cli: no successful JSON result")
+    if not verdict.get("dispatched"):
+        infra.append("dispatch: the parent never dispatched the reviewer")
+    elif not verdict.get("parent_finished"):
+        infra.append("dispatch: the parent never received the reviewer's reply")
+    if verdict.get("reviewer_requests", 0) == 0:
+        infra.append("reviewer: no reviewer request reached the boundary")
+    if verdict.get("forwarded", 0) == 0:
+        infra.append("reviewer: nothing was forwarded to the provider")
+    if any(not 200 <= c < 300 for c in verdict.get("provider_status", [])):
+        infra.append("provider: a non-2xx response")
+    if verdict.get("unknown_usage", 0):
+        infra.append("accounting: a response without complete usage")
+    if verdict.get("forwarded", 0) and verdict.get("reviewer_last_stop") != "end_turn":
+        infra.append(f"reviewer: last turn stopped on {verdict.get('reviewer_last_stop')!r}")
+    if not tree_ok:
+        infra.append(f"export: failed ({export.get('error', '')[:120]})")
+    declared = man["oracle"].get("results")
+    if not declared:
+        infra.append("score: the battery declares no oracle results")
+    elif oracle.get("fixture") != fixture or oracle.get("result") not in declared:
+        infra.append(f"score: missing or malformed oracle result ({json.dumps(oracle)[:120]})")
+    infra = list(dict.fromkeys(infra))
+    status = "INADMISSIBLE" if violations else "INFRA_FAILURE" if infra else "ADMISSIBLE"
+    return status, violations, infra
 
 
 if __name__ == "__main__":

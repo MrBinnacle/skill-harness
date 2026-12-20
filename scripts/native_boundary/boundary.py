@@ -5,7 +5,10 @@ Sits on loopback between Claude Code and the provider. It:
     reply), so no parent tokens are bought and the parent cannot vary;
   * checks every reviewer request against the epoch's frozen invariants and
     forwards it only if they hold;
-  * prices every forwarded exchange and refuses once the cap is reached;
+  * reserves each reviewer request's worst-case cost, before forwarding it,
+    against both the epoch's cap and the run's ledger (ledger.py), and settles
+    the reservation from the provider's reported usage; a response without
+    complete usage stays charged at its worst case and voids the epoch;
   * keeps every request, response and refusal, and writes verdict.json.
 
 A refused request gets a non-retryable 400, the epoch is marked inadmissible,
@@ -25,6 +28,8 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
+import ledger
+
 CFG = json.loads(Path(sys.argv[1]).read_text())
 LOG = Path(CFG["log_dir"])
 LOG.mkdir(parents=True, exist_ok=True)
@@ -38,6 +43,11 @@ FORBIDDEN_PATHS = CFG["forbidden_paths"]
 EXPECT = CFG["expect"]  # model, output_config, thinking, tools
 PRICE = CFG["price_per_mtok"]  # input, cache_write_5m, cache_write_1h, cache_read, output
 CAP = float(CFG["spend_cap_usd"])
+LEDGER = Path(CFG["ledger"])
+SCRIPT_DISPATCH = CFG.get("script_dispatch", True)
+# Worst-case price of one input token: the dearest input class. A request's
+# input is at most one token per byte of its body.
+IN_MAX = max(PRICE["input"], PRICE["cache_write_5m"], PRICE["cache_write_1h"])
 UPSTREAM = CFG["upstream"].rstrip("/")
 KEY = CFG.get("upstream_key_env") and __import__("os").environ.get(CFG["upstream_key_env"], "")
 
@@ -52,6 +62,13 @@ state = {
     "parent_requests": 0,
     "auxiliary": 0,
     "first_reviewer_head": None,
+    "dispatched": False,
+    "parent_finished": False,
+    "inflight_usd": 0.0,
+    "reserved_total_usd": 0.0,
+    "provider_status": [],
+    "unknown_usage": 0,
+    "reviewer_last_stop": None,
     "usage": {
         "input_tokens": 0,
         "cache_creation_input_tokens": 0,
@@ -62,8 +79,11 @@ state = {
 
 
 def save_verdict():
-    v = dict(state)
-    v["admissible"] = not state["inadmissible"]
+    # The boundary reports what it saw; it never declares an epoch admissible.
+    # epoch.py accepts an epoch only on terminal evidence (see accept()).
+    with lock:
+        v = json.loads(json.dumps(state))
+    v["boundary_clean"] = not v["inadmissible"]
     v["arm"] = ARM
     v["cap_usd"] = CAP
     v.pop("first_reviewer_head", None)
@@ -154,12 +174,19 @@ def price(u):
 
 
 def usage_from(raw, ctype):
+    """Return (usage, stop_reason). usage is None unless the response is complete
+    and reports both input and output tokens: unknown usage is never priced as zero."""
     if "event-stream" not in ctype:
         try:
-            return json.loads(raw).get("usage", {}) or {}
+            d = json.loads(raw)
         except ValueError:
-            return {}
-    u = {}
+            return None, None
+        u = d.get("usage") if isinstance(d, dict) else None
+        ok = isinstance(u, dict) and all(
+            isinstance(u.get(k), int) for k in ("input_tokens", "output_tokens")
+        )
+        return (u if ok else None), d.get("stop_reason") if isinstance(d, dict) else None
+    u, stop, started, stopped = {}, None, False, False
     for line in raw.decode("utf-8", "replace").splitlines():
         if not line.startswith("data:"):
             continue
@@ -167,17 +194,25 @@ def usage_from(raw, ctype):
             d = json.loads(line[5:])
         except ValueError:
             continue
-        part = (
-            d.get("message", {}).get("usage")
-            if d.get("type") == "message_start"
-            else d.get("usage")
-        )
+        t = d.get("type")
+        if t == "error":
+            return None, None
+        started |= t == "message_start"
+        stopped |= t == "message_stop"
+        if t == "message_delta":
+            stop = (d.get("delta") or {}).get("stop_reason") or stop
+        part = d.get("message", {}).get("usage") if t == "message_start" else d.get("usage")
         for k, v in (part or {}).items():
             if isinstance(v, int):
                 u[k] = max(u.get(k, 0), v)
             elif isinstance(v, dict):
                 u[k] = v
-    return u
+    ok = (
+        started
+        and stopped
+        and all(isinstance(u.get(k), int) for k in ("input_tokens", "output_tokens"))
+    )
+    return (u if ok else None), stop
 
 
 def sse(model, blocks, stop):
@@ -341,7 +376,9 @@ class H(BaseHTTPRequestHandler):
                 [f"contamination: card text reached the parent ({leaks[0][:50]!r})"], body
             )
         seen = text_of(body.get("messages", []))
-        if "tool_result" not in seen:
+        if "tool_result" not in seen and SCRIPT_DISPATCH:
+            with lock:
+                state["dispatched"] = True
             blk = [
                 {
                     "type": "tool_use",
@@ -354,7 +391,11 @@ class H(BaseHTTPRequestHandler):
                     },
                 }
             ]
+            save_verdict()
             return self._send(200, sse(model, blk, "tool_use"), "text/event-stream")
+        with lock:
+            state["parent_finished"] = state["dispatched"]
+        save_verdict()
         return self._send(
             200, sse(model, [{"type": "text", "text": "Done."}], "end_turn"), "text/event-stream"
         )
@@ -362,18 +403,44 @@ class H(BaseHTTPRequestHandler):
     def _reviewer(self, body, raw):
         with lock:
             state["reviewer_requests"] += 1
-            dead = bool(state["inadmissible"])
-            spent = state["cost_usd"]
+            n = state["reviewer_requests"]
         tried = attempts_in(body)
         if tried:
             with lock:
                 known = {a["tool_use_id"] for a in state["attempts"]}
                 state["attempts"] += [a for a in tried if a["tool_use_id"] not in known]
         reasons = check_reviewer(body)
-        if dead:
-            reasons.append("epoch already inadmissible")
-        if spent >= CAP:
-            reasons.append(f"spend: cap ${CAP:.2f} reached (${spent:.4f})")
+        with lock:
+            void = bool(state["inadmissible"])
+        if void:
+            # The epoch already failed; what its retries do is a consequence, not a new cause.
+            note = f" ({reasons[0]})" if reasons else ""
+            return self._refuse([f"halted: epoch already void{note}"], body)
+        mt = body.get("max_tokens")
+        if not isinstance(mt, int) or mt <= 0:
+            reasons.append(f"spend: max_tokens {mt!r} gives no worst-case bound")
+            mt = 0
+        worst = (len(raw) * IN_MAX + mt * PRICE["output"]) / 1e6
+        key = f"{CFG['epoch_id']}/{n:04d}"
+        with lock:
+            if state["inadmissible"]:
+                reasons.append("halted: epoch already void")  # voided by a concurrent request
+            committed = state["cost_usd"] + state["inflight_usd"]
+            if not reasons and committed + worst > CAP:
+                reasons.append(
+                    f"spend: epoch cap ${CAP:.2f} would be exceeded "
+                    f"(committed ${committed:.4f} + worst case ${worst:.4f})"
+                )
+            if not reasons:
+                granted, before, ceiling = ledger.reserve(LEDGER, key, worst)
+                if not granted:
+                    reasons.append(
+                        f"spend: run ceiling ${ceiling:.2f} would be exceeded "
+                        f"(charged ${before:.4f} + worst case ${worst:.4f})"
+                    )
+                else:
+                    state["inflight_usd"] += worst
+                    state["reserved_total_usd"] += worst
         if reasons:
             return self._refuse(reasons, body)
         hdr = {
@@ -384,30 +451,56 @@ class H(BaseHTTPRequestHandler):
         if KEY:
             hdr["x-api-key"] = KEY
         req = urllib.request.Request(UPSTREAM + self.path, data=raw, headers=hdr, method="POST")
+        code, ctype, data = 0, "", b""
         try:
             with urllib.request.urlopen(req, timeout=600) as r:
                 code, ctype, data = r.status, r.headers.get("content-type", ""), r.read()
         except urllib.error.HTTPError as e:
             code, ctype, data = e.code, e.headers.get("content-type", ""), e.read()
-        u = usage_from(data, ctype)
-        cost = price(u)
+        except (urllib.error.URLError, OSError) as e:
+            data = json.dumps(
+                {"type": "error", "error": {"type": "api_error", "message": f"boundary: {e}"}}
+            ).encode()
+            ctype = "application/json"
+        u, stop = usage_from(data, ctype) if 200 <= code < 300 else (None, None)
+        cost = price(u) if u is not None else None
+        problems = []
+        if not 200 <= code < 300:
+            problems.append(f"provider: status {code} on reviewer request {n}")
+        elif u is None:
+            problems.append(f"accounting: no complete usage on reviewer request {n}")
+        elif cost > worst + 1e-9:
+            problems.append(
+                f"accounting: charged ${cost:.4f} exceeds the ${worst:.4f} reservation "
+                f"on reviewer request {n}"
+            )
+        # Unknown usage stays charged at its worst case.
+        charged = ledger.settle(LEDGER, key, cost, "; ".join(problems))
         with lock:
+            state["inflight_usd"] -= worst
             state["forwarded"] += 1
-            state["cost_usd"] += cost
-            for k in state["usage"]:
-                state["usage"][k] += u.get(k, 0) or 0
+            state["cost_usd"] += charged
+            state["provider_status"].append(code)
+            if u is None:
+                state["unknown_usage"] += 1
+            else:
+                for k in state["usage"]:
+                    state["usage"][k] += u.get(k, 0) or 0
+            state["reviewer_last_stop"] = stop
+            state["inadmissible"] += [p for p in problems if p not in state["inadmissible"]]
         record(
             "reviewer",
             {
                 "request": body,
                 "status": code,
                 "usage": u,
-                "cost_usd": cost,
+                "reserved_usd": worst,
+                "charged_usd": charged,
                 "response": data.decode("utf-8", "replace"),
             },
         )
         save_verdict()
-        self._send(code, data, ctype or "application/json")
+        self._send(code or 502, data, ctype or "application/json")
 
 
 save_verdict()
