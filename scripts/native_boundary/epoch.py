@@ -11,8 +11,10 @@ about any particular card.
   boundary  runs on the host. It holds the key and scripts the parent session.
             It validates, prices and forwards each reviewer request, and
             refuses on any violation (boundary.py).
-  oracle    a second unprivileged user and namespace with no network. It gets
-            a read-only copy of the edited tree and the oracle code.
+  oracle    a second sealed namespace with no network, holding a read-only copy
+            of the edited tree and the scorer (root-only). The scorer runs edited
+            code only through cand_exec.py: as a second unprivileged user, in a
+            fresh pid and mount namespace with the scorer covered.
 
 The edited tree leaves the workspace through safe_copy.py, run as the subject's
 own user: directories and regular files only, no link ever followed. An epoch
@@ -30,7 +32,7 @@ usage: python3 epoch.py BATTERY FIXTURE ARM OUTDIR --ledger LEDGER.json
          [--fake SCENARIO.json | --upstream URL --key-env VAR] [--cap USD]
          [--subject-timeout S] [--model M] [--effort E]
          adverse controls only: [--boundary-arm ARM] [--plant REL_PATH ARM]
-         [--no-dispatch] [--break-oracle missing|malformed]
+         [--no-dispatch] [--break-oracle missing|malformed] [--expose-scorer]
 """
 
 import argparse
@@ -93,6 +95,9 @@ def main() -> None:
     )
     ap.add_argument("--no-dispatch", action="store_true", help="adverse control")
     ap.add_argument("--break-oracle", choices=["missing", "malformed"], help="adverse control")
+    ap.add_argument(
+        "--expose-scorer", action="store_true", help="adverse control: leave the scorer readable"
+    )
     a = ap.parse_args()
 
     bat = Path(a.battery).resolve()
@@ -301,23 +306,30 @@ cd /run/s/work
         entry = "no_such_oracle.py"
     elif a.break_oracle == "malformed":
         (run / "oracle" / entry).write_text('print("score: probably fine")\n')
+    # The scorer is root-only and, inside each candidate run, covered by tmpfs.
+    # Edited code runs only through cand_exec.py, as the candidate user in its
+    # own pid and mount namespace (see that file).
     ou, og = ids(ORAC)
-    subprocess.run(
-        ["chown", "-R", f"{ou}:{og}", str(run / "graded"), str(run / "oracle")], check=True
-    )
+    subprocess.run(["chown", "-R", "0:0", str(run / "graded"), str(run / "oracle")], check=True)
+    os.chmod(run / "oracle", 0o755 if a.expose_scorer else 0o700)
+    obin = run / "obin"
+    obin.mkdir()
+    shutil.copy(HERE / "cand_exec.py", obin / "cand_exec.py")
+    cover = "" if a.expose_scorer else "/run/o/lib"
     oinner = f"""set -e
 mount -t tmpfs -o mode=755 tmpfs /run
-mkdir -p /run/o/tree /run/o/lib
+mkdir -p /run/o/tree /run/o/lib /run/o/bin
 mount --bind -o ro {run}/graded /run/o/tree; mount --bind -o ro {run}/oracle /run/o/lib
+mount --bind -o ro {obin} /run/o/bin
 {hide}
 chmod 1777 /tmp
 cd /tmp
-setpriv --reuid={ou} --regid={og} --clear-groups --inh-caps=-all --bounding-set=-all \
-  env -i PATH=/usr/bin:/bin HOME=/tmp \
-  python3 /run/o/lib/{entry} {a.fixture} /run/o/tree
+env -i PATH=/usr/bin:/bin HOME=/tmp VCQ_CAND_EXEC=/run/o/bin/cand_exec.py \
+  VCQ_CAND_UID={ou} VCQ_CAND_GID={og} VCQ_HIDE={cover} \
+  python3 -I /run/o/lib/{entry} {a.fixture} /run/o/tree
 """
     o = subprocess.run(
-        [*ns[:-2], "sh", "-c", oinner], capture_output=True, text=True, timeout=600, check=False
+        [*ns[:-2], "sh", "-c", oinner], capture_output=True, text=True, timeout=1200, check=False
     )
     oracle = None
     with contextlib.suppress(ValueError, IndexError):

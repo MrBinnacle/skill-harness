@@ -41,6 +41,7 @@ python3 epoch.py /path/to/battery F1 null /tmp/e1 --ledger /root/run-ledger.json
 
 **Limits.**
 - The worst-case bound assumes no more than one input token per request byte. Claude Code sends `max_tokens` 128000, so each reviewer request reserves about $2.70 at Opus 5.5 prices: the epoch cap must be above that, and the run ceiling needs that much headroom over expected spend. A dedicated key with a Console spend limit remains a second, independent bound.
+- The ledger bounds *reserved* spend under that modeled bound (price table and tokens per byte). It is not an unconditional ceiling on provider billing. If the provider charges more than the reservation, `settle()` records the actual cost and the boundary voids the epoch, but only after the exchange. So the ceiling an operator authorizes is a ceiling on modeled worst case. The Console spend limit on the key is the only hard billing stop.
 - A non-2xx response, or a response with no usage, is charged at its full reservation. That may overstate spend, but never understates it.
 - `battery.json`'s `oracle.results` must list the allowed result labels. An epoch is scored only if the oracle prints one of them for the right fixture.
 - Contamination is detected by fingerprint: card title, description and a body excerpt. A paraphrased card would pass.

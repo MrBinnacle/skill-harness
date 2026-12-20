@@ -242,6 +242,33 @@ def race(out: Path) -> bool:
     return good
 
 
+def battery_cases(bat, fixture, out: Path, lp: Path) -> bool:
+    """The battery's own grader controls (battery.json "adverse_cases"): edited code
+    that crashes or hangs where it should reject, and probes for the scorer."""
+    man = json.loads((bat / "battery.json").read_text())
+    ok = True
+    for c in man.get("adverse_cases", []):
+        args = ["--fake", str(bat / "scenarios" / c["scenario"]), *c.get("args", [])]
+        d = epoch(bat, c.get("fixture", fixture), c["arm"], out / c["name"], lp, args)
+        if d is None:
+            print(f"FAIL {c['name']}: no result")
+            ok = False
+            continue
+        orc = d["oracle"] if d["admissible"] else d["oracle"].get("would_be", {})
+        kinds = orc.get("kinds", {})
+        good = (
+            d["status"] == c["status"]
+            and orc.get("result") == c["result"]
+            and all(kinds.get(w) == k for w, k in c.get("kinds", {}).items())
+        )
+        ok &= good
+        print(
+            f"{'PASS' if good else 'FAIL'} {c['name']}: {d['status']} {orc.get('result')} "
+            f"kinds={json.dumps(kinds)}"
+        )
+    return ok
+
+
 def run_ceiling(bat, fixture, out: Path) -> bool:
     """Unknown usage stays charged at its worst case, and the run's ceiling binds
     across epochs: a later epoch is refused before anything is forwarded."""
@@ -337,6 +364,7 @@ def main() -> None:
                 f"{'PASS' if good else 'FAIL'} {name}: {d['status']} "
                 f"cost=${d['cost_usd']:.3f} {(reasons or [''])[0][:80]}"
             )
+        ok &= battery_cases(bat, a.fixture, out, lp)
         ok &= run_ceiling(bat, a.fixture, out)
         ok &= race(out)
         d = json.loads(lp.read_text())
