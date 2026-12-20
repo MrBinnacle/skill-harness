@@ -7,9 +7,11 @@
 **Pinned by content, not by commit:** `src/skill_harness/subject/pi/launcher.py`
 at `sha256:e2c59a26358834052978e07f58ebb66f69dd98105a74f33ed9331e27730bad7e` and
 `src/skill_harness/subject/pi/parser.py` at
-`sha256:6c4de4df5f2de3e1d7ef4a880c327fbb3e575a19651bd10514491bd8d8a59446`.
-**Commit at generation:** `1800f47` — informational only; currency is checked
+`sha256:099e76cbde3496ac60043e097e1cdb90e53b8f37baf86b813d5967c28a4bd389`.
+**Commit at generation:** `bdb7f8f` — informational only; currency is checked
 against the digests above by `tests/test_mutation_receipt.py`.
+
+**Regenerated 2026-12-20.** The session and events readers now split JSONL on LF only, so a record holding a raw U+0085, U+2028 or U+2029 is no longer cut in two (MRB-351). Each of the three registered refusal mutants still fails its named test.
 
 **Regenerated 2026-12-15.** The parser now refuses a terminal failure even when an earlier assistant turn stopped. Each of the three registered refusal mutants still fails its named test. Separate driver tests cover error and abort after a prior stop.
 

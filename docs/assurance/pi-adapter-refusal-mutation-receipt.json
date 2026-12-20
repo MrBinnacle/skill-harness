@@ -7,7 +7,7 @@
         "module_file": "<temporary worktree root>/M-P1/src/skill_harness/subject/pi/launcher.py",
         "source_digest": "e2c59a26358834052978e07f58ebb66f69dd98105a74f33ed9331e27730bad7e",
         "tests_collected": 1,
-        "worktree_head": "1800f47374b54e822b85cfc54d3e66c21891d50c"
+        "worktree_head": "bdb7f8ff098fcd58eb4473c4a9f172ff61098c93"
       },
       "description": "empty the cross-arm baseline check: a Full roster whose baseline differs from the Null roster launches as if the arms shared it",
       "killing_assertions": [
@@ -20,7 +20,7 @@
         "module_file": "<temporary worktree root>/M-P1/src/skill_harness/subject/pi/launcher.py",
         "source_digest": "464487b4d8c203541cfa2354604bfbb2f8551b3767d0e4ec9a953a4885ec9de9",
         "tests_collected": 1,
-        "worktree_head": "1800f47374b54e822b85cfc54d3e66c21891d50c"
+        "worktree_head": "bdb7f8ff098fcd58eb4473c4a9f172ff61098c93"
       },
       "mutant_id": "M-P1",
       "notes": [],
@@ -37,7 +37,7 @@
         "module_file": "<temporary worktree root>/M-P2/src/skill_harness/subject/pi/launcher.py",
         "source_digest": "e2c59a26358834052978e07f58ebb66f69dd98105a74f33ed9331e27730bad7e",
         "tests_collected": 2,
-        "worktree_head": "1800f47374b54e822b85cfc54d3e66c21891d50c"
+        "worktree_head": "bdb7f8ff098fcd58eb4473c4a9f172ff61098c93"
       },
       "description": "skip the declared-vs-live parser identity comparison, so an undeclared evidence pipeline spends and ingests as the declared one",
       "killing_assertions": [
@@ -50,7 +50,7 @@
         "module_file": "<temporary worktree root>/M-P2/src/skill_harness/subject/pi/launcher.py",
         "source_digest": "4cbc673d89decb22ed4363c03789520180dacd88c4b26c19ef7066f75d89b5ff",
         "tests_collected": 2,
-        "worktree_head": "1800f47374b54e822b85cfc54d3e66c21891d50c"
+        "worktree_head": "bdb7f8ff098fcd58eb4473c4a9f172ff61098c93"
       },
       "mutant_id": "M-P2",
       "notes": [],
@@ -66,9 +66,9 @@
         "baseline_passes": true,
         "exit_code": 0,
         "module_file": "<temporary worktree root>/M-P3/src/skill_harness/subject/pi/parser.py",
-        "source_digest": "6c4de4df5f2de3e1d7ef4a880c327fbb3e575a19651bd10514491bd8d8a59446",
+        "source_digest": "099e76cbde3496ac60043e097e1cdb90e53b8f37baf86b813d5967c28a4bd389",
         "tests_collected": 1,
-        "worktree_head": "1800f47374b54e822b85cfc54d3e66c21891d50c"
+        "worktree_head": "bdb7f8ff098fcd58eb4473c4a9f172ff61098c93"
       },
       "description": "drop the second-model_change count guard, so a mid-epoch model change event passes as ordinary metadata when the subject string happens to match",
       "killing_assertions": [
@@ -79,9 +79,9 @@
         "digests_differ": true,
         "exit_code": 1,
         "module_file": "<temporary worktree root>/M-P3/src/skill_harness/subject/pi/parser.py",
-        "source_digest": "de241aef22db9b408f8fad161d6fa6bd3996d8d3be2aca8e137b41f68c2b8fcf",
+        "source_digest": "e7b20fcbf769d535878bda7d71b3a350ac4ea890e015715d32907e40e96821c2",
         "tests_collected": 1,
-        "worktree_head": "1800f47374b54e822b85cfc54d3e66c21891d50c"
+        "worktree_head": "bdb7f8ff098fcd58eb4473c4a9f172ff61098c93"
       },
       "mutant_id": "M-P3",
       "notes": [],
@@ -92,21 +92,21 @@
       "verdict": "KILLED"
     }
   ],
-  "commit_under_test": "1800f47374b54e822b85cfc54d3e66c21891d50c",
+  "commit_under_test": "bdb7f8ff098fcd58eb4473c4a9f172ff61098c93",
   "commit_under_test_is_informational": "A rebase rewrites this and later commits move HEAD past it. The authoritative pin is target_digests; currency is checked against those.",
   "production_tree_digest_after": {
     "src/skill_harness/subject/pi/launcher.py": "e2c59a26358834052978e07f58ebb66f69dd98105a74f33ed9331e27730bad7e",
-    "src/skill_harness/subject/pi/parser.py": "6c4de4df5f2de3e1d7ef4a880c327fbb3e575a19651bd10514491bd8d8a59446"
+    "src/skill_harness/subject/pi/parser.py": "099e76cbde3496ac60043e097e1cdb90e53b8f37baf86b813d5967c28a4bd389"
   },
   "production_tree_digest_before": {
     "src/skill_harness/subject/pi/launcher.py": "e2c59a26358834052978e07f58ebb66f69dd98105a74f33ed9331e27730bad7e",
-    "src/skill_harness/subject/pi/parser.py": "6c4de4df5f2de3e1d7ef4a880c327fbb3e575a19651bd10514491bd8d8a59446"
+    "src/skill_harness/subject/pi/parser.py": "099e76cbde3496ac60043e097e1cdb90e53b8f37baf86b813d5967c28a4bd389"
   },
   "production_tree_unchanged": true,
   "python": "3.13.18",
   "target_digests": {
     "src/skill_harness/subject/pi/launcher.py": "e2c59a26358834052978e07f58ebb66f69dd98105a74f33ed9331e27730bad7e",
-    "src/skill_harness/subject/pi/parser.py": "6c4de4df5f2de3e1d7ef4a880c327fbb3e575a19651bd10514491bd8d8a59446"
+    "src/skill_harness/subject/pi/parser.py": "099e76cbde3496ac60043e097e1cdb90e53b8f37baf86b813d5967c28a4bd389"
   },
   "target_files": [
     "src/skill_harness/subject/pi/launcher.py",
