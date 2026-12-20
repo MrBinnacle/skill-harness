@@ -189,7 +189,7 @@ def _load_json(path: Path, *, what: str) -> Any:
 def _load_session_entries(path: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Return (header, entries) from a native Pi session JSONL."""
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        lines = path.read_text(encoding="utf-8").split("\n")
     except FileNotFoundError as exc:
         raise CaptureIncompleteError(f"missing session JSONL: {path}") from exc
     header: dict[str, Any] | None = None
@@ -611,7 +611,7 @@ def parse_epoch(spec: EpochSpec) -> tuple[ParsedSample, ParseReport]:
     if not events_path.is_file():
         raise CaptureIncompleteError(f"missing events stream: {events_path}")
     events: list[dict[str, Any]] = []
-    for lineno, line in enumerate(events_path.read_text(encoding="utf-8").splitlines(), 1):
+    for lineno, line in enumerate(events_path.read_text(encoding="utf-8").split("\n"), 1):
         if not line.strip():
             continue
         try:

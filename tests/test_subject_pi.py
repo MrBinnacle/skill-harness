@@ -478,6 +478,61 @@ def test_parse_full_exposed_invoked(tmp_path: Path, skill_dir: Path, baseline_di
     assert report.invocation_channels_fired == ("read-tool:skill-md-path",)
 
 
+@pytest.mark.parametrize(
+    "codepoint", ["\u0085", "\u2028", "\u2029"], ids=["U+0085", "U+2028", "U+2029"]
+)
+def test_parse_reads_an_event_holding_a_unicode_line_separator(
+    tmp_path: Path, skill_dir: Path, baseline_dir: Path, codepoint: str
+) -> None:
+    """events.jsonl splits records on LF only (MRB-351).
+
+    ``str.splitlines()`` also breaks on these codepoints, which JSON permits
+    unescaped inside a string, so one valid event became two malformed lines and
+    the whole epoch was refused as an incomplete capture.
+    """
+    pin = _pin(tmp_path, baseline_dir)
+    capture = make_epoch_dir(
+        tmp_path,
+        "ep-sep",
+        exposed=True,
+        invoked=True,
+        skill_dir=skill_dir,
+        roster=["baseline-skill", "rebase-trap"],
+    )
+    events_path = capture / "events.jsonl"
+    note = {"t": "2026-09-09T20:07:26Z", "name": "note", "data": {"text": f"a{codepoint}b"}}
+    raw_note = json.dumps(note, ensure_ascii=False)
+    assert codepoint in raw_note
+    events_path.write_text(raw_note + "\n" + events_path.read_text(encoding="utf-8"), "utf-8")
+
+    sample, report = parse_epoch(
+        _spec(capture, "full", skill_dir=skill_dir, baseline_dir=baseline_dir, pin=pin)
+    )
+    assert sample.exposed_skill is True
+    assert sample.invoked_skill is True
+    assert report.provider_requests == 1
+
+
+def test_parse_still_refuses_a_malformed_event_at_its_line(
+    tmp_path: Path, skill_dir: Path, baseline_dir: Path
+) -> None:
+    pin = _pin(tmp_path, baseline_dir)
+    capture = make_epoch_dir(
+        tmp_path,
+        "ep-bad-event",
+        exposed=True,
+        invoked=True,
+        skill_dir=skill_dir,
+        roster=["baseline-skill", "rebase-trap"],
+    )
+    events_path = capture / "events.jsonl"
+    events_path.write_text(
+        "\r\n\r\n{not json\r\n" + events_path.read_text(encoding="utf-8"), "utf-8"
+    )
+    with pytest.raises(CaptureIncompleteError, match=r"malformed events stream .* line 3"):
+        parse_epoch(_spec(capture, "full", skill_dir=skill_dir, baseline_dir=baseline_dir, pin=pin))
+
+
 def test_parse_full_exposed_not_invoked(
     tmp_path: Path, skill_dir: Path, baseline_dir: Path
 ) -> None:
