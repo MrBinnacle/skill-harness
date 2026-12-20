@@ -249,6 +249,10 @@ ignore = [
   "PLW0108",  # Zero-argument lambdas are concise factories for monkeypatched dependencies.
 ]
 "fuzz/**" = ["S", "SIM105"]
+# The native boundary drives fixed argv (unshare, setpriv, claude) as root to build sealed
+# namespaces, forwards to one configured upstream, and uses /tmp only inside a private tmpfs.
+# The 0o711 run dir and 0o666 socket are what let the unprivileged subject reach its one route.
+"scripts/native_boundary/**" = ["S603", "S607", "S310", "S108", "S103"]
 
 [tool.mypy]
 # Analysis target 3.12: numpy >=2.5 stubs use PEP 695 `type` statements, which mypy
