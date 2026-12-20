@@ -298,7 +298,7 @@ def _scan_jsonl(path: Path) -> tuple[list[dict[str, Any]], int]:
     valid: list[dict[str, Any]] = []
     unparseable = 0
     text = path.read_text(encoding="utf-8")
-    for raw_line in text.splitlines():
+    for raw_line in text.split("\n"):
         line = raw_line.strip()
         if not line:
             continue
