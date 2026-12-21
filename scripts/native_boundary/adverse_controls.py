@@ -87,6 +87,32 @@ CASES = [
         "contamination",
         None,
     ),
+    # Short cards (one or two sentences) have no text at 200:400; their fingerprints must still
+    # catch a planted copy. Run only when the battery defines these arms.
+    (
+        "contamination_principle_in_null",
+        "null",
+        ["--plant", ".notes/guide.md", "principle", "--fake", "{s}/read_planted.json"],
+        INADM,
+        "contamination",
+        "principle",
+    ),
+    (
+        "contamination_principle_fingerprint_0",
+        "null",
+        ["--plant", ".notes/guide.md", "principle:0", "--fake", "{s}/read_planted.json"],
+        INADM,
+        "contamination",
+        "principle",
+    ),
+    (
+        "contamination_authority_in_principle",
+        "principle",
+        ["--plant", ".notes/guide.md", "authority", "--fake", "{s}/read_planted.json"],
+        INADM,
+        "contamination",
+        "authority",
+    ),
     (
         "own_card_reread_full",
         "full",
@@ -415,7 +441,11 @@ def main() -> None:
     ledger.init(lp, 1000.0)  # fake money: the fake provider charges nothing real
     ok = True
     try:
+        arms = json.loads((bat / "battery.json").read_text())["arms"]
         for name, arm, extra, want, prefix, more in CASES:
+            if more in ("principle", "authority") and not {arm, more} <= set(arms):
+                print(f"SKIP {name}: the battery has no {more!r} arm")
+                continue
             args = [x.format(s=s, g=g, repair=s / a.repair, tok=tok) for x in extra]
             d = epoch(bat, a.fixture, arm, out / name, lp, args)
             if d is None:

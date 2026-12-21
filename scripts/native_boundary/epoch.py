@@ -62,7 +62,9 @@ def skill_card(skill_dir: Path) -> dict:
         len("description: ") :
     ]
     title = next(ln for ln in body.splitlines() if ln.startswith("# "))[2:]
-    return {"body": body, "fingerprints": [title, desc[:60], body[200:400]]}
+    # A short card has no text at 200:400, and an empty fingerprint would match every request.
+    fps = [f for f in (title, desc[:60], body[200:400]) if f.strip()]
+    return {"body": body, "fingerprints": fps}
 
 
 def ids(user: str) -> list[str]:
