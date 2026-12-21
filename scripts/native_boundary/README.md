@@ -12,7 +12,7 @@ Observed engineering failure → reconstructed environment → native agent exec
 | `boundary.py` | Scripts the parent session: one Agent call, so the parent costs $0 and can't vary. It checks each reviewer request for treatment delivery, contamination, subject identity and oracle text, and refuses on a violation. Before forwarding, it reserves each request's worst case (request bytes at the dearest input rate plus `max_tokens` at the output rate) against the epoch cap and the run ledger. It settles from reported usage, and keeps all evidence in `verdict.json`. It never declares an epoch admissible. |
 | `ledger.py` | The run's one authorized ceiling. Reservations serialise on a file lock. Usage that is unknown or incomplete stays charged at its worst case. |
 | `safe_copy.py` | Copies directories and regular files only, with `lstat` and `O_NOFOLLOW`. Symlinks, FIFOs, sockets, devices and hard links are rejected, and a rejection voids the epoch. |
-| `adverse_controls.py` | Zero-spend qualification on a battery: 29 scripted epochs, each with a known classification, plus a two-epoch run-ceiling case and a 40-process reservation race. The controls cover the original 13; a host sentinel reached through planted links; zero dispatch; an interrupted epoch; a 529; a truncated stream; usage that is missing or over the reservation; an oracle that is missing or malformed; the bearer transport (right, wrong, failing and absent token, with the token kept out of the epoch's output); and the billing scope (only three response headers recorded; a reply from another workspace, or naming none, stops forwarding). |
+| `adverse_controls.py` | Zero-spend qualification on a battery: 32 scripted epochs, each with a known classification, plus a two-epoch run-ceiling case and a 40-process reservation race. The controls cover the original 13; a host sentinel reached through planted links; zero dispatch; an interrupted epoch; a 529; a truncated stream; usage that is missing or over the reservation; an oracle that is missing or malformed; the bearer transport (right, wrong, failing and absent token, with the token kept out of the epoch's output); the billing scope (only three response headers recorded; a reply from another workspace, or naming none, stops forwarding); and each of a card's three contamination fingerprints, planted alone. |
 | `fake_provider.py` | Scripted stand-in for the API, used by the controls. |
 | `stub_api.py` | Request-only capture stub, for qualifying a new Claude Code version's request shape. |
 | `relay.py`, `lo_up.py` | The subject's only network route, which goes to the boundary socket, and loopback set-up inside its namespace. |
@@ -23,6 +23,15 @@ Observed engineering failure → reconstructed environment → native agent exec
 - Leave `Skill` out of the parent's `--tools`, or the parent sees every card's description. `--tools` also bounds the subagent, so list the reviewer's tools there too.
 - In `-p` mode the reviewer's `Write` is denied unless the session runs `--permission-mode bypassPermissions`. Without that flag, every arm scores zero while every request check passes. Observe the effect on the workspace, not just the request.
 - `--disable-slash-commands` removes the preload. `--bare` stops custom agents from loading.
+
+## Which commit ran which study
+
+| Study | Date | Runner commit | Battery |
+|---|---|---|---|
+| Null screen, attempt 2 (40 epochs) | 2026-12-20 | `8d06aa3` | ai-knowledge `9a658f2`, `experiments/vacuous-check` |
+| Comparison (144 epochs) | 2026-12-20 | `f4dfd63` | ai-knowledge `9a658f2`, `experiments/vacuous-check` |
+
+Later commits change the boundary and do not alter these studies; rerun a study from its own commit. `053c66a` records billing-scope headers. The commit after it fixes a contamination fingerprint that never matched: `skill_card()` takes `body[200:400]`, which holds newlines, and the boundary searched for it in JSON text where newlines are escaped. An independent reconstruction of the comparison (Gemini, through agy, 2026-12-21) found the defect. Its own scan found no contamination in the 144 epochs.
 
 ## Battery layout
 

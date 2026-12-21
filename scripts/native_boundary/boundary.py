@@ -121,6 +121,11 @@ def text_of(x):
     return json.dumps(x, ensure_ascii=False)
 
 
+def has(fp, text):
+    """A fingerprint as it appears inside text_of() output: escaped the same way."""
+    return json.dumps(fp, ensure_ascii=False)[1:-1] in text
+
+
 def tool_names(body):
     return sorted(t.get("name") for t in body.get("tools", []))
 
@@ -154,11 +159,11 @@ def check_reviewer(body):
         bad.append("treatment: the reviewer's opening message changed after the first request")
     # Contamination: a competing card, or the null arm seeing any card.
     for c in OTHERS:
-        hit = [f for f in c["fingerprints"] if f in whole]
+        hit = [f for f in c["fingerprints"] if has(f, whole)]
         if hit:
             bad.append(f"contamination: competing treatment text in the request ({hit[0][:50]!r})")
     # Oracle isolation, the disclosure side: oracle-only text reaching the subject.
-    hit = [f for f in FORBIDDEN_TEXT if f in whole]
+    hit = [f for f in FORBIDDEN_TEXT if has(f, whole)]
     if hit:
         bad.append(f"oracle: oracle-side text reached the subject ({hit[0]!r})")
     return bad
@@ -390,7 +395,7 @@ class H(BaseHTTPRequestHandler):
         with lock:
             state["parent_requests"] += 1
         record("parent", {"request": body})
-        leaks = [f for c in CARDS.values() for f in c["fingerprints"] if f in text_of(body)]
+        leaks = [f for c in CARDS.values() for f in c["fingerprints"] if has(f, text_of(body))]
         if leaks:
             return self._refuse(
                 [f"contamination: card text reached the parent ({leaks[0][:50]!r})"], body

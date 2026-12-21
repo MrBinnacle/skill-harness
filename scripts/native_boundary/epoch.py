@@ -102,7 +102,10 @@ def main() -> None:
     ap.add_argument("--effort")
     ap.add_argument("--boundary-arm", help="adverse control: tell the boundary another arm")
     ap.add_argument(
-        "--plant", nargs=2, metavar=("REL_PATH", "ARM"), help="adverse control: plant an arm's card"
+        "--plant",
+        nargs=2,
+        metavar=("REL_PATH", "ARM"),
+        help="adverse control: plant an arm's card, or with ARM:N only its fingerprint N",
     )
     ap.add_argument("--no-dispatch", action="store_true", help="adverse control")
     ap.add_argument("--break-oracle", choices=["missing", "malformed"], help="adverse control")
@@ -143,7 +146,9 @@ def main() -> None:
     if a.plant:
         p = work / a.plant[0]
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(cards[a.plant[1]]["body"])
+        arm, _, fp = a.plant[1].partition(":")  # ARM:N plants fingerprint N alone
+        card = cards[arm]
+        p.write_text(f"Notes.\n{card['fingerprints'][int(fp)]}\n" if fp else card["body"])
     for f in ("relay.py", "lo_up.py", "safe_copy.py"):
         shutil.copy(HERE / f, binp / f)
     su, sg = ids(SUBJ)
