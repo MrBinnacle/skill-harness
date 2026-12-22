@@ -105,6 +105,21 @@ _OPENROUTER_BASE_URL: str = "https://openrouter.ai/api/v1"
 #   table (used for direct OpenAI calls and as fallback when usage.cost is absent).
 CostSource = Literal["openrouter_response", "local_estimate"]
 
+# Stop reasons that end a tool-free call: Anthropic's, then OpenAI's. Truncation and
+# refusal are outcomes, so they are here; whether they count is the estimand's rule.
+OUTCOME_STOP_REASONS: frozenset[str] = frozenset(
+    {
+        "end_turn",
+        "stop_sequence",
+        "max_tokens",
+        "model_context_window_exceeded",
+        "refusal",
+        "stop",
+        "length",
+        "content_filter",
+    }
+)
+
 _logger = logging.getLogger(__name__)
 
 
@@ -317,24 +332,26 @@ def resolve_price_key(model: str) -> str:
 
 def _model_identity(model: str) -> tuple[list[str], list[str], str | None]:
     """Split a model identifier into its name words, version numbers and snapshot date."""
-    match = re.fullmatch(r"(.*?)(?:-(\d{8}|\d{4}-\d{2}-\d{2}))?", resolve_price_key(model))
-    assert match is not None
-    parts = re.split(r"[-.]", match[1])
+    name = resolve_price_key(model)
+    date = re.search(r"-(\d{8}|\d{4}-\d{2}-\d{2})\Z", name)
+    parts = re.split(r"[-.]", name[: date.start()] if date else name)
     return (
         [part for part in parts if not part.isdigit()],
         [part for part in parts if part.isdigit()],
-        match[2],
+        date[1] if date else None,
     )
 
 
 def served_as_requested(requested: str, served: str) -> bool:
     """Whether the returned model identifier names the requested model.
 
-    Three spellings of one model are equal: a provider prefix, a dated snapshot of an
-    undated request, and OpenRouter's canonical slug, which writes
-    ``claude-opus-4.7`` as ``claude-4.7-opus-20260416``
-    (https://openrouter.ai/api/v1/models, read 2026-12-21). A request that names a
-    snapshot date is met only by that date.
+    A dated snapshot meets an undated request: ``claude-haiku-4-5`` is Anthropic's alias
+    for its latest dated snapshot
+    (https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions).
+    A request that names a date is met only by that date. A provider prefix is ignored.
+    OpenRouter lists ``claude-opus-4.7`` under the slug ``claude-4.7-opus-20260416``
+    (https://openrouter.ai/api/v1/models, read 2026-12-21), so number order matters and
+    number position does not. That its responses return those slugs is inferred.
     """
     words, version, date = _model_identity(requested)
     served_words, served_version, served_date = _model_identity(served)

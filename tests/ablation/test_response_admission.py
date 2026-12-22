@@ -1,4 +1,4 @@
-"""A subject response from another model, or with no completion reason, ends the run.
+"""A subject response from another model, or with an unknown completion, ends the run.
 
 The call was billed and its output exists, so both are recorded first. The run then
 fails before any verdict uses the response. Truncated and refused responses are
@@ -15,6 +15,7 @@ import pytest
 
 from skill_harness.ablation.arms import ArmSpec
 from skill_harness.ablation.subject import (
+    OUTCOME_STOP_REASONS,
     SubjectClient,
     SubjectResponseRefusedError,
     served_as_requested,
@@ -97,6 +98,7 @@ _WRITERS = [
         pytest.param({"model": _OTHER_MODEL}, _OTHER_MODEL, id="other-model"),
         pytest.param({"model": None}, "unknown", id="no-model"),
         pytest.param({"stop_reason": None}, None, id="no-stop-reason"),
+        pytest.param({"stop_reason": "added_later"}, None, id="unrecognised-stop-reason"),
     ],
 )
 def test_refused_response_is_recorded_and_charged_then_ends_the_run(
@@ -131,17 +133,9 @@ def test_refused_response_is_recorded_and_charged_then_ends_the_run(
     assert store.scalar("SELECT completed_at FROM runs WHERE run_id = ?", run_id) is None
 
 
-@pytest.mark.parametrize(
-    "served",
-    [
-        pytest.param({"stop_reason": "end_turn"}, id="normal"),
-        pytest.param({"stop_reason": "max_tokens"}, id="truncated"),
-        pytest.param({"stop_reason": "refusal"}, id="refused"),
-        pytest.param({"model": f"{_ARM_MODEL}-20260217"}, id="dated-snapshot"),
-    ],
-)
-def test_outcome_responses_stay_in_the_run(store: _ServingStore, served: dict[str, Any]) -> None:
-    store.every_call = served
+@pytest.mark.parametrize("stop_reason", sorted(OUTCOME_STOP_REASONS))
+def test_outcome_stop_reasons_stay_in_an_arm_run(store: _ServingStore, stop_reason: str) -> None:
+    store.every_call = {"stop_reason": stop_reason, "model": f"{_ARM_MODEL}-20260217"}
 
     assert _run_arms(store) is None
 
@@ -149,6 +143,21 @@ def test_outcome_responses_stay_in_the_run(store: _ServingStore, served: dict[st
     assert store.progress(run_id) == ("completed", None)
     assert store.evidence_rows(run_id) == 4
     assert store.scalar("SELECT DISTINCT subject_model FROM arm_samples") == _ARM_MODEL
+
+
+@pytest.mark.parametrize("stop_reason", ["end_turn", "max_tokens"])
+def test_outcome_stop_reasons_reach_a_clause_verdict(
+    store: _ServingStore, stop_reason: str
+) -> None:
+    store.every_call = {"stop_reason": stop_reason}
+
+    assert _run_clauses(store) is None
+
+    run_id = store.run_id()
+    assert store.progress(run_id) == ("completed", None)
+    assert store.evidence_rows(run_id) == store.billed_calls - 1
+    assert store.scalar("SELECT COUNT(*) FROM oracle_verdicts WHERE run_id = ?", run_id) > 0
+    assert store.scalar("SELECT DISTINCT subject_model FROM samples") == _FROZEN_MODEL
 
 
 @pytest.mark.parametrize(

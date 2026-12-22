@@ -109,9 +109,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the requested model identifier and ignored the one the API returned, so another model's
   output was recorded as the subject's. The runner now records the sample and its cost,
   stores the returned identifier in `subject_model` when it differs, and ends the run
-  `failed` with `subject_response_refused`. A response with no stop reason ends the run
-  the same way. Provider prefixes, dated snapshots and OpenRouter slugs of the requested
-  model still match. Rows written by earlier versions hold the requested identifier only.
+  `failed` with `subject_response_refused`. A missing or unrecognised stop reason ends the
+  run the same way. Provider prefixes, dated snapshots and OpenRouter slugs of the
+  requested model still match, and such a row stores the requested identifier as before.
+  Truncated and refused responses stay in the run, and the store does not mark them.
 
 - **`run ablation --resume` holds the cap the run froze (#916).** A resume
   checked spend against the `--max-usd` of that invocation, and it refused only a

@@ -78,6 +78,7 @@ from skill_harness.ablation.stopping import (
     next_check_at,
 )
 from skill_harness.ablation.subject import (
+    OUTCOME_STOP_REASONS,
     SubjectAdapter,
     SubjectCallError,
     SubjectResponse,
@@ -1765,15 +1766,14 @@ class AblationRunner:
         return resp.model or "unknown"
 
     def _refuse_unattributable(self, resp: SubjectResponse) -> None:
-        """Stop the run on a response from another model or with no completion reason.
+        """Stop the run on a response from another model or with an unknown completion.
 
-        Called after the sample and its cost are recorded. Known stop reasons pass,
-        truncation and refusal included: whether they count is the estimand's rule.
+        Called after the sample and its cost are recorded.
 
         :raises SubjectResponseRefusedError: The run then ends ``failed``.
         """
         sampled = self._sampled_model(resp)
-        if sampled != self._subject_model_id or resp.stop_reason == "unknown":
+        if sampled != self._subject_model_id or resp.stop_reason not in OUTCOME_STOP_REASONS:
             raise SubjectResponseRefusedError(
                 f"requested model {self._subject_model_id!r}, returned model {sampled!r}, "
                 f"stop reason {resp.stop_reason!r}"
