@@ -172,6 +172,10 @@ def check_exact_pin_constraint(
     and the defect this check exists for is the ``==`` anchor that has nothing
     new to bump to.  Returns the blocking ``==<version>`` string, or ``None``
     when no ``==`` pin on *target_package* is below *proposed_version*.
+
+    A pin gated only on an extra is skipped, because CI installs no anchor's
+    extras.  A pin with any other marker still blocks: one run of this check
+    covers every OS and Python version in the matrix.
     """
     if requires_dist is None:
         return None
@@ -186,7 +190,6 @@ def check_exact_pin_constraint(
             continue
         if match.group(1).lower().replace("-", "_") != target:
             continue
-        # Other markers still block: one run of this check covers every OS and Python in CI.
         if EXTRA_ONLY_MARKER_PATTERN.fullmatch(req.partition(";")[2].strip()):
             continue
         rest = req.strip()[match.end() :].strip()
