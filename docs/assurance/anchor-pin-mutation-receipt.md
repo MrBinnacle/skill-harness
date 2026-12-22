@@ -6,8 +6,8 @@ exact-pinned anchor cannot satisfy before the test matrix runs.
 **Generator:** `scripts/mutation_receipt.py --select 557-anchor-pin`.
 **Machine-readable record:** `docs/assurance/anchor-pin-mutation-receipt.json`.
 **Pinned by content, not by commit:** `scripts/check_dependency_anchor.py`
-at `sha256:b7afe4102fd6f6ba0d732be8e1d1bc1e52a6e544b44a3416550ef3dfc0d0312b`.
-**Commit at generation:** `14743f9` — informational only; currency is checked
+at `sha256:1ed7e08ec528b1c48664db5df8c8ee3270217b74d8da40382e34b3ed94b28c9a`.
+**Commit at generation:** `7e583c4` — informational only; currency is checked
 against the digest above by `tests/test_mutation_receipt.py`.
 
 Each case ran in its **own git worktree** at the recorded commit. Production
