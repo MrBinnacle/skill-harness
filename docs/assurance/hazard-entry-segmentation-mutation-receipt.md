@@ -4,10 +4,13 @@
 **Generator:** `scripts/mutation_receipt.py --select 438`. **Machine-readable record:**
 `docs/assurance/hazard-entry-segmentation-mutation-receipt.json`.
 **Pinned by content, not by commit:** `src/skill_harness/subject/paired_launch.py` at
-`sha256:6b04484e151e017c0b000f3326df7309a9eb93025a14b25294db1477fd41bd3a`.
-**Commit at generation:** `57aed6b` - informational only. A rebase rewrites it and later commits
+`sha256:0c02014d3344a208c0d1b80a0fa01af16d78a0bd744f342a6dc479b2fe93c7aa`.
+**Commit at generation:** `f724711` - informational only. A rebase rewrites it and later commits
 move HEAD past it, so currency is checked against the digest above by
-`tests/test_mutation_receipt.py`. **Python:** 3.13.1.
+`tests/test_mutation_receipt.py`. **Python:** 3.13.17.
+
+**Regenerated 2026-12-15 for #611 and #944.** Preflight gained the oracle binding. The registered detectors still
+killed each named mutant against the source at `f724711`. Every clean baseline passed first.
 
 Each case runs in its **own git worktree** at a fixed commit. Production is never mutated in
 place. `PYTHONPATH` pins every case to its own sources, because the editable install would

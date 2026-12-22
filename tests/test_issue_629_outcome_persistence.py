@@ -167,7 +167,7 @@ class TestRebuildMigration:
         before = [m for m in migrations if m.version <= 1200]
         rebuild = [m for m in migrations if m.version == _REBUILD_VERSION]
 
-        conn = open_db(tmp_path / "evidence.db", synchronous="FULL")
+        conn = open_db(tmp_path / "evidence.db")
         try:
             apply_pending(conn, before)
             _seed_skill(conn)

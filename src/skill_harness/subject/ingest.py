@@ -129,7 +129,15 @@ OUTCOME_AXIS: str = "outcome"
 # untouched).  Oracle identity bump: the split-oracle scorers change the
 # decision logic — runs scored under 0.4.1 (conjunction) are not the same
 # measurement as runs scored under 0.5.0 (invariant + completion).
-ORACLE_METRIC_VERSION: str = "0.5.0"
+# 0.5.1 (MRB-351): bind the primary score and metric name to the named
+# invariant endpoint and require both registered binary endpoints. The module
+# hash pins the full ingest implementation, including ordinary single scorers.
+# 0.5.2 (#944): the write path refuses a split-oracle sample without both
+# scores, so the Pi lane cannot write what parse_eval_log refuses.
+ORACLE_METRIC_VERSION: str = "0.5.2"
+_INVARIANT_SCORER = "invariant_oracle"
+_COMPLETION_SCORER = "completion_oracle"
+_SPLIT_SCORERS = frozenset({_INVARIANT_SCORER, _COMPLETION_SCORER})
 
 # π_c (invocation-rate) instrumentation — #46 resolution binds the contract.
 # v1 detector = branch (a) only: a Skill tool-call whose arguments name the
@@ -468,7 +476,7 @@ def parse_eval_log(path: Path, *, skill_description: str = "") -> ParsedEvalLog:
         channel-(c) detector. When empty (screen lane), ``exposed_skill`` is
         ``None`` (typed "not computed" — never ``False``).
     :raises SubjectLayerNotInstalledError: optional extra not installed.
-    :raises EvalLogIngestError: a sample carries no score.
+    :raises EvalLogIngestError: a sample has missing or malformed scores.
     """
     try:
         from inspect_ai.log import read_eval_log
@@ -482,35 +490,26 @@ def parse_eval_log(path: Path, *, skill_description: str = "") -> ParsedEvalLog:
     for s in log.samples or []:
         if not s.scores:
             raise EvalLogIngestError(f"{path}: sample id={s.id} epoch={s.epoch} has no scores")
-        # #424: extract split-oracle scores when present. The eval log may
-        # carry one scorer (legacy pass_fail) or two (split invariant +
-        # completion).  The primary score goes into score_value; the optional
-        # split scores are extracted by name when present.
-        scorer_name, score = next(iter(s.scores.items()))
-        score_val = _score_to_float(score.value, path, sample=f"sample id={s.id} epoch={s.epoch}")
+        sample = f"sample id={s.id} epoch={s.epoch}"
         inv_score_val: float | None = None
         comp_score_val: float | None = None
-        if len(s.scores) == 2 and scorer_name in ("invariant_oracle", "completion_oracle"):
-            names = list(s.scores.keys())
-            for n in names:
-                sc = s.scores[n]
-                sv = _score_to_float(sc.value, path, sample=f"sample id={s.id} epoch={s.epoch}")
-                if n == "invariant_oracle":
-                    inv_score_val = sv
-                elif n == "completion_oracle":
-                    comp_score_val = sv
-            # For split-oracle, score_value = I score (the primary lattice)
-            if scorer_name == "invariant_oracle":
-                score_val = inv_score_val if inv_score_val is not None else score_val
-            else:
-                # completion_oracle first in iteration — find invariant
-                for n in names:
-                    if n == "invariant_oracle":
-                        score_val = _score_to_float(
-                            s.scores[n].value,
-                            path,
-                            sample=f"sample id={s.id} epoch={s.epoch}",
-                        )
+        if _SPLIT_SCORERS.intersection(s.scores):
+            if s.scores.keys() != _SPLIT_SCORERS:
+                raise EvalLogIngestError(
+                    f"{path}: {sample}: the registered split oracle requires exactly "
+                    f"{sorted(_SPLIT_SCORERS)}. Found {sorted(s.scores)}."
+                )
+            scorer_name = _INVARIANT_SCORER
+            inv_score_val = _split_score(
+                s.scores[_INVARIANT_SCORER].value, path, sample, scorer_name
+            )
+            comp_score_val = _split_score(
+                s.scores[_COMPLETION_SCORER].value, path, sample, _COMPLETION_SCORER
+            )
+            score_val = inv_score_val
+        else:
+            scorer_name, score = next(iter(s.scores.items()))
+            score_val = _score_to_float(score.value, path, sample=sample)
         metadata = s.metadata or {}
         pin = metadata.get("harness_pin")
         usage = _sum_usage(getattr(s, "model_usage", None) or {})
@@ -937,6 +936,19 @@ def _validate_pair(full: ParsedEvalLog, null: ParsedEvalLog) -> None:
     scorers = {s.scorer_name for s in full.samples} | {s.scorer_name for s in null.samples}
     if len(scorers) != 1:
         raise PairedLogMismatchError(f"logs disagree on the scorer: {sorted(scorers)}")
+    # #944: the Pi lane builds samples without parse_eval_log, so the #936 rule
+    # must also hold here, where both lanes write.
+    if scorers <= _SPLIT_SCORERS:
+        incomplete = sorted(
+            (s.condition, s.epoch)
+            for s in (*full.samples, *null.samples)
+            if None in (s.score_value_invariant, s.score_value_completion)
+        )
+        if incomplete:
+            raise PairedLogMismatchError(
+                f"the registered split oracle requires both {sorted(_SPLIT_SCORERS)} "
+                f"scores on every epoch; (arm, epoch) {incomplete} lack one"
+            )
 
     # #384 refusal predicate (a): Full-arm epoch with exposure not detected.
     # True is the only admissible Full value — False (measured absent) and
@@ -1168,6 +1180,14 @@ def _observation(full_score: float, null_score: float) -> float:
     if full_score < null_score:
         return 0.0
     return 0.5
+
+
+def _split_score(value: object, path: Path, sample: str, scorer: str) -> float:
+    location = f"{sample} scorer={scorer}"
+    score = _score_to_float(value, path, sample=location)
+    if score not in (0.0, 1.0):
+        raise EvalLogIngestError(f"{path}: {location}: expected a binary score, got {value!r}")
+    return score
 
 
 def _score_to_float(value: object, path: Path, *, sample: str = "") -> float:

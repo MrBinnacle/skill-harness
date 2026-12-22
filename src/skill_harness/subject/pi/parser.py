@@ -9,13 +9,10 @@ verdicts and everything else is measurement plumbing.
 
 Realizations (declared in the runner block, per the registration contract):
 
-* **Exposure** — the SAME construct and the SAME detector function as the
-  Inspect lane (``subject.ingest.detect_skill_exposure``, channel c), run
-  over a message-normalized view of the FIRST captured provider request
-  payload. The observation surface is Pi-specific:
-  ``before_provider_request.payload`` (system field / system-role message),
-  captured read-only by ``capture.ts``. It is not an Inspect transcript and
-  is never labeled as one.
+* **Exposure** — the treatment card's description in Pi's native skill
+  listing (channel c). Read the system field and system/developer messages
+  of the first provider request captured by ``capture.ts``. The XML card
+  must match the treatment's name, description and file location.
 * **Invocation** — the #46 branch-(b) construct (a file-read of the
   treatment SKILL.md), which is the live body-load channel under Pi,
   plus explicit ``/skill:<name>`` expansion. The Claude ``Skill``-tool
@@ -40,9 +37,10 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any, Literal
 
 from skill_harness.subject.implementation_identity import (
@@ -53,10 +51,9 @@ from skill_harness.subject.ingest import (
     ParsedEvalLog,
     ParsedSample,
     _extract_skill_description,
-    detect_skill_exposure,
 )
 from skill_harness.subject.pi.pin import PiHarnessPin
-from skill_harness.subject.pi.roster import RosterEntry
+from skill_harness.subject.pi.roster import RosterEntry, _read_frontmatter_name
 
 __all__ = [
     "EXPOSURE_REALIZATION_VERSION",
@@ -75,12 +72,12 @@ __all__ = [
     "parser_identity",
 ]
 
-PI_PARSER_VERSION: str = "0.1.0"
+PI_PARSER_VERSION: str = "0.3.0"
 
 #: Declared exposure observation surface (construct = the registered
 #: v2-description-channel; this string names the Pi realization of it).
-EXPOSURE_SURFACE: str = "before_provider_request.payload.system"
-EXPOSURE_REALIZATION_VERSION: str = "v2-description-channel:pi-payload-1"
+EXPOSURE_SURFACE: str = "before_provider_request.payload:system-or-system-developer-message"
+EXPOSURE_REALIZATION_VERSION: str = "v2-description-channel:pi-native-xml-2"
 
 #: Declared invocation channels (construct = #46 branch (b) + explicit
 #: command; the Claude Skill-tool channel does not exist under Pi).
@@ -103,6 +100,10 @@ class CaptureIncompleteError(PiParseError):
 
 class RosterAttestationError(PiParseError):
     """The runtime-reported roster differs from the launcher-built roster."""
+
+
+class NullPromptContaminationError(PiParseError):
+    """The first Null request contains the treatment description outside its native card."""
 
 
 class MidEpochIdentityChangeError(PiParseError):
@@ -188,7 +189,7 @@ def _load_json(path: Path, *, what: str) -> Any:
 def _load_session_entries(path: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Return (header, entries) from a native Pi session JSONL."""
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        lines = path.read_text(encoding="utf-8").split("\n")
     except FileNotFoundError as exc:
         raise CaptureIncompleteError(f"missing session JSONL: {path}") from exc
     header: dict[str, Any] | None = None
@@ -227,29 +228,129 @@ def _request_payloads(capture_dir: Path) -> list[dict[str, Any]]:
 
 
 # ---------------------------------------------------------------------------
-# Payload normalization for the SHARED exposure detector
+# Native skill listing in the first provider request (Pi 1.8.0)
 # ---------------------------------------------------------------------------
 
 
-def _payload_as_messages(payload: dict[str, Any]) -> list[object]:
-    """Normalize a serialized provider payload to message-shaped objects.
+_LISTING_TAG = re.compile(r"</?available_skills\b")
+_LISTING_OPEN = "<available_skills>"
+_LISTING_CLOSE = "</available_skills>"
+_CARD_FIELDS = ("name", "description", "location")
 
-    The shared detector (``detect_skill_exposure``) duck-types on
-    ``message.content`` being a string or a list of text parts. Both known
-    provider shapes are covered: Anthropic Messages (top-level ``system``,
-    string or list of text blocks) and OpenAI-style (a ``system`` role
-    entry in ``messages``). All roles are passed through, matching the
-    detector's role-agnostic scan; anything unrecognized simply yields no
-    match, which is the detector's conservative direction.
-    """
-    messages: list[object] = []
-    system = payload.get("system")
-    if isinstance(system, str | list):
-        messages.append(SimpleNamespace(content=system))
-    for message in payload.get("messages") or ():
-        if isinstance(message, dict):
-            messages.append(SimpleNamespace(content=message.get("content")))
-    return messages
+
+def _text_blocks(content: object, *, system: bool) -> list[str]:
+    if isinstance(content, str):
+        return [content]
+    blocks: list[str] = []
+    if isinstance(content, list):
+        for part in content:
+            if (
+                isinstance(part, dict)
+                and part.get("type") in ("text", "input_text")
+                and isinstance(text := part.get("text"), str)
+            ):
+                blocks.append(text)
+            elif system:
+                raise CaptureIncompleteError("first provider request has unreadable system text")
+    if system and not blocks:
+        raise CaptureIncompleteError("first provider request has unreadable system text")
+    return blocks
+
+
+def _request_prompt_text(payload: dict[str, Any]) -> tuple[list[str], list[str]]:
+    system = _text_blocks(payload["system"], system=True) if "system" in payload else []
+    user: list[str] = []
+    messages = payload.get("messages", [])
+    if not isinstance(messages, list):
+        raise CaptureIncompleteError("first provider request has unreadable messages")
+    for message in messages:
+        if not isinstance(message, dict) or not isinstance(message.get("role"), str):
+            raise CaptureIncompleteError("first provider request has a message without a role")
+        role = message["role"]
+        if role in ("system", "developer"):
+            system.extend(_text_blocks(message.get("content"), system=True))
+        elif role == "user":
+            user.extend(_text_blocks(message.get("content"), system=False))
+    if not any(text.strip() for text in system):
+        raise CaptureIncompleteError("first provider request has no readable system text")
+    return system, user
+
+
+def _native_listing(system: list[str]) -> tuple[dict[str, tuple[str, str]], list[str]]:
+    """Decode the XML listing and retain prompt text outside it."""
+    cards: dict[str, tuple[str, str]] = {}
+    prose: list[str] = []
+    listing_found = False
+    for text in system:
+        tags = list(_LISTING_TAG.finditer(text))
+        if not tags:
+            prose.append(text)
+            continue
+        if listing_found or len(tags) != 2:
+            raise CaptureIncompleteError("first provider request has an ambiguous skill listing")
+        start, close = (tag.start() for tag in tags)
+        if not text.startswith(_LISTING_OPEN, start) or not text.startswith(_LISTING_CLOSE, close):
+            raise CaptureIncompleteError("first provider request has a malformed skill listing")
+        end = close + len(_LISTING_CLOSE)
+        prose.extend((text[:start], text[end:]))
+        try:
+            listing = ET.fromstring(text[start:end])  # noqa: S314 -- bounded XML, no DTD header
+        except ET.ParseError as exc:
+            raise CaptureIncompleteError(
+                "first provider request has a malformed skill listing"
+            ) from exc
+        if listing.text and listing.text.strip():
+            raise CaptureIncompleteError("first provider request has a malformed skill listing")
+        listing_found = True
+        for card in listing:
+            if (
+                card.tag != "skill"
+                or card.attrib
+                or (card.text and card.text.strip())
+                or (card.tail and card.tail.strip())
+                or tuple(child.tag for child in card) != _CARD_FIELDS
+                or any(
+                    child.attrib or len(child) or (child.tail and child.tail.strip())
+                    for child in card
+                )
+            ):
+                raise CaptureIncompleteError("first provider request has a malformed skill card")
+            name, description, location = (child.text or "" for child in card)
+            if not all(field.strip() for field in (name, description, location)) or name in cards:
+                raise CaptureIncompleteError("first provider request has an ambiguous skill card")
+            cards[name] = (description, location)
+    return cards, prose
+
+
+def _detect_exposure(payload: dict[str, Any], spec: EpochSpec, *, cwd: Path) -> bool:
+    system, user = _request_prompt_text(payload)
+    cards, prose = _native_listing(system)
+    skill_md = spec.skill_dir / "SKILL.md"
+    name = _read_frontmatter_name(skill_md) or skill_md.resolve().parent.name
+    expected_description = _extract_skill_description(spec.skill_dir)
+    if not expected_description:
+        raise CaptureIncompleteError("treatment SKILL.md has no readable description")
+    if name in cards:
+        description, location = cards[name]
+        if (
+            description.strip() != expected_description.strip()
+            or not Path(location).is_absolute()
+            or _canonical(location, cwd=cwd) != _canonical(str(skill_md.resolve()), cwd=cwd)
+        ):
+            raise CaptureIncompleteError(
+                f"first provider request has a skill card named {name!r} whose "
+                "description or location differs from the treatment SKILL.md"
+            )
+    if spec.condition == "null":
+        other_descriptions = [
+            description for card, (description, _) in cards.items() if card != name
+        ]
+        if any(expected_description in text for text in (*prose, *user, *other_descriptions)):
+            raise NullPromptContaminationError(
+                f"first Null provider request contains {name!r}'s description outside its "
+                "native skill card"
+            )
+    return name in cards
 
 
 # ---------------------------------------------------------------------------
@@ -510,7 +611,7 @@ def parse_epoch(spec: EpochSpec) -> tuple[ParsedSample, ParseReport]:
     if not events_path.is_file():
         raise CaptureIncompleteError(f"missing events stream: {events_path}")
     events: list[dict[str, Any]] = []
-    for lineno, line in enumerate(events_path.read_text(encoding="utf-8").splitlines(), 1):
+    for lineno, line in enumerate(events_path.read_text(encoding="utf-8").split("\n"), 1):
         if not line.strip():
             continue
         try:
@@ -552,12 +653,11 @@ def parse_epoch(spec: EpochSpec) -> tuple[ParsedSample, ParseReport]:
         if e.get("type") == "message" and (e.get("message") or {}).get("role") == "assistant"
     ]
     agent_ended = any(e.get("name") == "agent_end" for e in events)
-    completed = any(m.get("stopReason") == "stop" for m in assistant)
-    status = "success" if (agent_ended and completed) else "error"
+    terminal = assistant[-1] if assistant else {}
+    # An earlier turn can stop successfully before the epoch's last turn fails.
+    status = "success" if agent_ended and terminal.get("stopReason") == "stop" else "error"
 
-    # --- exposure: shared detector, Pi-declared surface ---------------------
-    description = _extract_skill_description(spec.skill_dir)
-    exposed = detect_skill_exposure(_payload_as_messages(payloads[0]), description)
+    exposed = _detect_exposure(payloads[0], spec, cwd=session_cwd)
 
     # --- invocation: registered Pi realization -------------------------------
     invoked, channels_fired = _detect_invocation(
@@ -587,14 +687,12 @@ def parse_epoch(spec: EpochSpec) -> tuple[ParsedSample, ParseReport]:
             have_usd = True
 
     final_text = ""
-    for message in reversed(assistant):
-        if message.get("stopReason") == "stop":
-            final_text = "".join(
-                block.get("text", "")
-                for block in (message.get("content") or ())
-                if isinstance(block, dict) and block.get("type") == "text"
-            )
-            break
+    if status == "success":
+        final_text = "".join(
+            block.get("text", "")
+            for block in (terminal.get("content") or ())
+            if isinstance(block, dict) and block.get("type") == "text"
+        )
 
     subject_model = subjects[0] if subjects else f"{spec.expected_provider}/{spec.expected_model}"
 

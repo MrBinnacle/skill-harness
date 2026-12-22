@@ -138,12 +138,9 @@ def test_evidence_uses_synchronous_full(evidence_db: sqlite3.Connection) -> None
     assert value == 2, f"expected synchronous=FULL (2), got {value}"
 
 
-def test_runtime_uses_synchronous_normal(runtime_db: sqlite3.Connection) -> None:
-    """A22: runtime keeps synchronous=NORMAL (returns 1) — its state can be
-    re-derived from evidence after a crash, so the throughput tradeoff is
-    appropriate."""
+def test_runtime_uses_synchronous_full(runtime_db: sqlite3.Connection) -> None:
     value = runtime_db.execute("PRAGMA synchronous").fetchone()[0]
-    assert value == 1, f"expected synchronous=NORMAL (1), got {value}"
+    assert value == 2, f"expected synchronous=FULL (2), got {value}"
 
 
 def test_runs_immutable_columns_raise_on_update(

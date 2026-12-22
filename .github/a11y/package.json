@@ -4,5 +4,11 @@
   "description": "Pinned install of the accessibility checker that .github/workflows/accessibility.yml runs. Not part of the published package.",
   "dependencies": {
     "pa11y-ci": "5.0.0"
+  },
+  "overrides": {
+    "css-what": "^8.1.0",
+    "parse5": "^8.1.1",
+    "parse5-htmlparser2-tree-adapter": "^8.0.2",
+    "parse5-parser-stream": "^8.1.1"
   }
 }

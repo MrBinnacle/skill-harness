@@ -7,7 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- Removed `subject.validate_oracle.validate_discrimination_cases`. It returned agreement
+  with fixed shell commands without running the supplied oracles. Prepare each state
+  and call `validate_oracle_command` with its expected exit code instead.
+
 ### Added
+
+- **`run process-read` counts named process assertions over stored traces (#612).**
+  The outcome oracle reads only an epoch's final state, so a run where both arms
+  pass says nothing about whether the skill changed what the agent did. The new
+  command reads a TOML assertion set and stored `.eval` logs, and prints, per
+  assertion and per assigned arm, how many epochs held it, the outcome beside each
+  state, and the per-epoch stream. It also prints each arm's in-run cost
+  (tool calls and output tokens per epoch) as a descriptive line. `--contrast TREATED,BASELINE` adds the paired
+  held-rate difference with its Newcombe (1998) interval. Each assertion must
+  hold on its own seeded positive and stay silent on its seeded negative, or the
+  set is refused. The read makes no model call, writes nothing, conditions no
+  verdict and adds no receipt field.
 
 - **`skill audit --persist` writes a hash-bound audit record (#673).** The
   free audit printed its report and kept nothing, so no later step could tell
@@ -22,6 +40,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--persist` the command writes no file, and `--out` alone is a usage error.
 
 ### Changed
+
+- **The runtime database commits at `synchronous = FULL` (#917, ADR 0003).**
+  `runtime.db` opened at `NORMAL`, so a committed cost-ledger or budget row could
+  roll back on power loss or an OS crash. `open_db` now sets `FULL` on every
+  connection and no longer takes a `synchronous` argument, so no sanctioned path
+  can open a store at a weaker setting. A process crash loses no committed row at
+  either setting; power-loss durability holds as far as the disk honours the
+  flush. The flush costs 3.6 to 8.5 ms per pair of runtime commits, against
+  0.05 ms at `NORMAL`. ADR 0003 supersedes council decision A22 for runtime.
 
 - **`run ablation` charges Anthropic `input_tokens` in full (#883).** The cost
   estimate subtracted the cache tokens from `input_tokens`, which already
@@ -71,6 +98,103 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   `docs/assurance/release-gate-bypass-red-835.md` records the new tests
   against the pre-fix gate: 66 fail there and pass after the fix.
+
+### Fixed
+
+- **`run ablation --resume` holds the cap the run froze (#916).** A resume
+  checked spend against the `--max-usd` of that invocation, and it refused only a
+  completed run. An operator could raise `hard_cap_usd` in the ratification
+  record, or in a copy of it with the same RAT id, and resume past the frozen
+  cap. A budget-aborted run could also resume and spend again. Before any write
+  or call, the resume now refuses a run in a terminal state (`completed`,
+  `failed` or `aborted_budget`). It also refuses a run with no `run_budget` row,
+  and a `--max-usd` above the run's frozen `hard_cap_usd`. The abort message
+  "a resume cannot raise this cap" is now true. Releases 0.1.0 through 0.4.0
+  carry the defect, and from 0.2.3 an edited record could raise a run's cap.
+  An offline replay of 0.4.0 against a fake client froze a $0.06 cap and
+  aborted at $0.0330. After the record was edited to $1.00, the resume spent
+  about $0.1116 more and ended `completed` at $0.1446 in total. In the stores
+  reconciled on 2026-12-15, no run spent past the cap it froze.
+- **`run ablation --resume` runs the plan the run froze (#886).** A resume
+  rebuilt parts of its plan from the current invocation. One run could
+  therefore pool two subject models in one clause, lose its ratification, or
+  sample another skill's clause, and a `--clause` naming the first clause
+  marked the whole run complete. A resume now runs the plan frozen in
+  `runs.config_json`. Releases 0.1.0 through 0.4.0 carry the defect. An audit
+  rerun on 2026-11-02 ended with two subject models pooled in one clause. Which
+  other stored runs, if any, resumed across a plan change has not been
+  established.
+- **Pi runs identify treatment exposure from the native skill listing
+  (#935).** The Pi path now reads exposure from the skill listing in the first
+  provider request, by name, description and location. It refuses a capture it
+  cannot read, or one that is ambiguous, instead of counting it as a clean Null.
+  It also rejects a Null request that carries the treated description in user
+  text, in system text around the listing, or under a different card. A refused
+  capture writes no runs and no samples. Only 0.4.0 carries the Pi path. No
+  Pi result is published.
+- **The delivered-surface extractor keeps reading after a name-only card
+  (#856, #934).** In 0.4.0, a listing line of the form `- name` ended the
+  listing, so every later card read as dropped. No shipped command called the
+  extractor, so no stored result is affected. This corrects the 0.4.0 entry
+  "Collection screens record what each run actually delivered" for listings
+  that contain name-only cards.
+- **Split-oracle ingest binds each score to its registered name (#936).** In
+  0.3.0 and 0.4.0, a log whose `completion_oracle` score came first was stored
+  under the completion metric name with the invariant value. No log in any
+  known store carries both split scores, so no stored evidence is affected.
+  The ingest metric version moves to 0.5.1, and rows at 0.5.0 stay as written.
+- **`run evaluate-paired` refuses incomplete invariant evidence (#895, #932).**
+  In 0.3.0 and 0.4.0, a trap-discipline read under an `outcome_type: invariant`
+  record printed KEEP when the run had no completion counts, or when its hazard
+  pattern differed from the registered `hazard_action`. No ratification record
+  for a real run has carried `outcome_type: invariant`. The published
+  negative-control receipt for #424 reads verdicts under a seeded
+  `outcome_type: invariant` test record. Every seeded row that reaches this
+  check carries completion counts, so those verdicts are unaffected.
+- **Screen ingest and backfill check a log before writing evidence (#893,
+  #894, #931).** From 0.2.0 through 0.4.0, direct ingest accepted a log whose
+  status was not `success`. `screen backfill` also wrote a row before it
+  compared the log with the manifest, so a rerun skipped the mismatched entry.
+  Every backfilled row in the known stores matches its manifest entry, and
+  every ingested screen log has status `success`. To check a store of your
+  own, compare each backfilled `screen_runs` row's `SUM(screen_trials.passed)`
+  and `skill_name` with the manifest's `expected_pass` and `expected_skill`. A
+  row that disagrees was written under a mismatch. Append a supersession for
+  it whose reason begins with `apparatus_void`, and never delete the row.
+- **Mutation receipts record `module_file` relative to the mutation worktree
+  (#942).** Receipts generated with 0.3.0 and 0.4.0 store the host's absolute
+  temporary path. The path carries no verdict. #945 tracks the forward
+  correction of the receipts already on `main`.
+- **The Pi paired lane refuses a split-oracle sample that lacks a score
+  (#944).** #936 refused an incomplete split in `parse_eval_log` only. The Pi
+  lane builds its samples directly, so `write_paired_evidence` wrote an
+  admissible `subject:invariant_oracle` verdict from one score, with no
+  `outcome_type` and no completion lattice. The write path now refuses any
+  epoch named `invariant_oracle` or `completion_oracle` that lacks either
+  split score, before any row is written. Oracle metric identity moves to
+  0.5.2. The Pi pre-spend gate, `validate_pre_spend`, now refuses a spec
+  whose `scorer_name` names either split scorer with
+  `SplitOracleUnsupportedError`, before any subprocess runs. A Pi spec carries
+  one oracle command, so such a run could never produce both scores and used
+  to spend every epoch before the write path refused it.
+
+- **A split-oracle paired task logs both registered scores (#611).**
+  `build_paired_tasks` attached one scorer per task, so
+  `oracle="invariant_oracle"` wrote logs with only that score, and ingest
+  refused them after every epoch had spent. `oracle="invariant_oracle"` is now
+  the split mode: it takes the invariant command in `oracle_arg` and the
+  completion command in the new `completion_arg`, and attaches both scorers.
+  `completion_arg` is refused without the split mode and required with it.
+  The standalone `completion_oracle` mode is removed; no caller passed it.
+
+- **`preflight_sized_run` refuses a run its record cannot score, before spend
+  (#611).** Preflight never saw the oracle, so a record registering
+  `outcome_type: invariant` launched with a single-scorer task, and a record
+  without the hazard fields launched too. Gate-2 refused both only after the
+  run had spent. Preflight now takes the run's `oracle` as a required
+  argument. It refuses when `outcome_type: invariant` and the split oracle do
+  not appear together, and when an invariant record lacks `hazard_action` or
+  `hazard_floor`. Both refusals come before the API key is read.
 
 ## [0.4.0] - 2026-10-23
 

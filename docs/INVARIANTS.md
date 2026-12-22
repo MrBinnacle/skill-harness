@@ -56,7 +56,9 @@ dry-run, and `--execute` is required before it does either. That set is `run abl
 The other `run` subcommands do neither, so no `--execute` gate applies to them and none
 exists: `run evaluate-skill` opens the evidence database read-only through
 `open_evidence_readonly` and aggregates stored verdicts, with an inverted `--dry-run`
-opt-out; `run evaluate-paired` declares neither flag and makes no writes and no API calls.
+opt-out; `run evaluate-paired` declares neither flag and makes no writes and no API calls;
+`run process-read` reads stored `.eval` logs and an assertion file, declares neither flag, and
+makes no writes and no API calls.
 `skill init` is gated differently again — clause extraction is a model call in both modes,
 and `--execute` decides only whether the result is persisted.
 

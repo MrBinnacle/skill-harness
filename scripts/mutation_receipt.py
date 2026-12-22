@@ -443,6 +443,33 @@ _UNREGISTERED_DETECTOR = (
     "::test_missing_threshold_refuses_rather_than_defaulting"
 )
 
+_INSPECT_ADAPTER = "src/skill_harness/subject/inspect_adapter.py"
+_INSPECT_ADAPTER_MODULE = "skill_harness.subject.inspect_adapter"
+_PI_SPLIT_DETECTOR = (
+    "tests/test_split_oracle_executability.py::test_pi_lane_refuses_split_oracle_before_spend"
+)
+_WRITE_SPLIT_DETECTOR = (
+    "tests/test_subject_ingest.py::test_write_refuses_split_name_without_both_split_scores"
+)
+_FULL_SPLIT_DETECTOR = (
+    "tests/test_subject_ingest.py::test_write_refuses_split_name_when_the_full_arm_lacks_a_score"
+)
+_SPLIT_PRODUCER_DETECTOR = "tests/test_subject_layer.py::test_split_producer_ingests_both_scores"
+_COMPLETION_ARG_DETECTOR = (
+    "tests/test_subject_layer.py::test_build_paired_tasks_binds_completion_arg_to_split_mode"
+)
+_COMPLETION_NUL_DETECTOR = (
+    "tests/test_subject_layer.py::test_build_paired_tasks_refuses_nul_byte_in_completion_arg"
+)
+_PREFLIGHT_MISMATCH_DETECTOR = (
+    "tests/test_paired_launch.py::TestOracleBinding"
+    "::test_split_outcome_mismatch_refuses_before_the_key"
+)
+_PREFLIGHT_HAZARD_DETECTOR = (
+    "tests/test_paired_launch.py::TestOracleBinding"
+    "::test_invariant_record_without_hazard_fields_refuses"
+)
+
 MUTANTS: tuple[Mutant, ...] = (
     Mutant(
         "M-N1",
@@ -1441,6 +1468,115 @@ MUTANTS: tuple[Mutant, ...] = (
         "    lb_fn = 2 * _bound(",
         (f"{_S1A_TESTS}::test_direct_terminal_bounds_start_at_the_starting_wealth",),
     ),
+    # #611 / #944: a split-oracle run can produce admissible evidence, and
+    # refuses before spend when it cannot. One obligation prefix per item.
+    Mutant(
+        "M-S1",
+        "611-write-split-check",
+        "remove the write-path split check: a Pi sample named for the split oracle "
+        "with one score writes again",
+        _INGEST,
+        _INGEST_MODULE,
+        "    if scorers <= _SPLIT_SCORERS:",
+        "    if False:",
+        (_WRITE_SPLIT_DETECTOR,),
+    ),
+    Mutant(
+        "M-S2",
+        "611-write-split-check",
+        "require only the invariant score: a sample missing the completion score writes",
+        _INGEST,
+        _INGEST_MODULE,
+        "            if None in (s.score_value_invariant, s.score_value_completion)",
+        "            if s.score_value_invariant is None",
+        (_WRITE_SPLIT_DETECTOR,),
+    ),
+    Mutant(
+        "M-S8",
+        "611-write-split-check",
+        "check only the Null arm: a Full-arm epoch missing a split score writes",
+        _INGEST,
+        _INGEST_MODULE,
+        "            for s in (*full.samples, *null.samples)\n"
+        "            if None in (s.score_value_invariant, s.score_value_completion)",
+        "            for s in null.samples\n"
+        "            if None in (s.score_value_invariant, s.score_value_completion)",
+        (_FULL_SPLIT_DETECTOR,),
+    ),
+    Mutant(
+        "M-S3",
+        "611-split-producer",
+        "attach only the invariant scorer in split mode, as before #611",
+        _INSPECT_ADAPTER,
+        _INSPECT_ADAPTER_MODULE,
+        '            _command_scorer("completion_oracle", completion_arg, cwd),\n',
+        "",
+        (_SPLIT_PRODUCER_DETECTOR,),
+    ),
+    Mutant(
+        "M-S4",
+        "611-split-producer",
+        "drop the completion_arg binding: split mode builds without a completion command",
+        _INSPECT_ADAPTER,
+        _INSPECT_ADAPTER_MODULE,
+        "    if bool(completion_arg) != (oracle == SPLIT_ORACLE):",
+        "    if False:",
+        (_COMPLETION_ARG_DETECTOR,),
+    ),
+    Mutant(
+        "M-S5",
+        "611-split-producer",
+        "drop completion_arg from the NUL-byte check",
+        _INSPECT_ADAPTER,
+        _INSPECT_ADAPTER_MODULE,
+        '    if "\\x00" in oracle_arg + oracle_target + completion_arg:',
+        '    if "\\x00" in oracle_arg + oracle_target:',
+        (_COMPLETION_NUL_DETECTOR,),
+    ),
+    Mutant(
+        "M-S6",
+        "611-preflight-binding",
+        "remove the outcome_type / split-oracle binding from preflight",
+        _PAIRED_LAUNCH,
+        _PAIRED_LAUNCH_MODULE,
+        '    if (record.outcome_type == "invariant") != (oracle == SPLIT_ORACLE):',
+        "    if False:",
+        (_PREFLIGHT_MISMATCH_DETECTOR,),
+    ),
+    Mutant(
+        "M-S7",
+        "611-preflight-binding",
+        "remove the hazard-field refusal for an invariant record from preflight",
+        _PAIRED_LAUNCH,
+        _PAIRED_LAUNCH_MODULE,
+        '    if record.outcome_type == "invariant" and None in '
+        "(record.hazard_action, record.hazard_floor):",
+        "    if False:",
+        (_PREFLIGHT_HAZARD_DETECTOR,),
+    ),
+    Mutant(
+        "M-S9",
+        "611-pi-pre-spend-split",
+        "remove the Pi pre-spend split-oracle refusal: the run spends every epoch "
+        "before the write path refuses it",
+        _PI_RUNNER,
+        _PI_RUNNER_MODULE,
+        "    if spec.scorer_name in _SPLIT_SCORERS:",
+        "    if False:",
+        (_PI_SPLIT_DETECTOR,),
+    ),
+    Mutant(
+        "M-S10",
+        "611-pi-pre-spend-split",
+        "run the runtime probe before the Pi split-oracle refusal: a subprocess runs "
+        "before the gate refuses",
+        _PI_RUNNER,
+        _PI_RUNNER_MODULE,
+        "    if spec.scorer_name in _SPLIT_SCORERS:\n",
+        "    measure_pi_version(spec.pi_bin, container=spec.container)\n"
+        "    if spec.scorer_name in _SPLIT_SCORERS:\n",
+        (_PI_SPLIT_DETECTOR,),
+    ),
 )
 
 
@@ -1524,6 +1660,20 @@ def _module_file(root: Path, module: str) -> str:
     return proc.stdout.decode("utf-8", "replace").strip()
 
 
+def _recorded_module_file(module_file: str, tree: Path) -> str:
+    """The path to store, with the temporary root replaced so regeneration is byte-stable.
+
+    The isolation check reads the absolute path. The receipt keeps the mutant's
+    directory and the path inside it, in the form earlier receipts were
+    normalized to by hand. A path outside the tree is stored unchanged, because
+    that is the evidence an INVALID_ISOLATION verdict rests on.
+    """
+    path = Path(module_file)
+    if not path.is_relative_to(tree):
+        return module_file
+    return "<temporary worktree root>/" + path.relative_to(tree.parent).as_posix()
+
+
 def _collected(output: str) -> int:
     counts = [int(n) for n in re.findall(r"(\d+) (?:passed|failed)", output)]
     return sum(counts)
@@ -1562,7 +1712,7 @@ def run_case(mutant: Mutant, commit: str, workroot: Path) -> CaseResult:
         code, out = _run_pytest(tree, mutant.selection)
         result.clean = {
             "worktree_head": head,
-            "module_file": clean_module,
+            "module_file": _recorded_module_file(clean_module, tree),
             "source_digest": clean_digest,
             "exit_code": code,
             "tests_collected": _collected(out),
@@ -1601,7 +1751,7 @@ def run_case(mutant: Mutant, commit: str, workroot: Path) -> CaseResult:
         failed = re.findall(r"^FAILED (\S+)", out, re.M)
         result.mutant = {
             "worktree_head": head,
-            "module_file": _module_file(tree, mutant.module),
+            "module_file": _recorded_module_file(_module_file(tree, mutant.module), tree),
             "source_digest": mutant_digest,
             "digests_differ": mutant_digest != clean_digest,
             "compiles": compiles.returncode == 0,

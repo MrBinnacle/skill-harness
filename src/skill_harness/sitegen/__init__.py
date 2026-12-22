@@ -416,7 +416,7 @@ def _read_join_rows(extraction_path: Path | None) -> tuple[_JoinRow, ...]:
     if extraction_path is None or not extraction_path.exists():
         return ()
     rows: list[_JoinRow] = []
-    for raw_line in extraction_path.read_text(encoding="utf-8").splitlines():
+    for raw_line in extraction_path.read_text(encoding="utf-8").split("\n"):
         line = raw_line.strip()
         if not line:
             continue

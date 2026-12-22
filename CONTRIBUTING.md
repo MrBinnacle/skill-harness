@@ -4,6 +4,10 @@ Thanks for your interest. This project is pre-1.0 and changing fast, but contrib
 
 ## Before you start
 
+Agents start with [`AGENTS.md`](AGENTS.md). The
+[configuration baseline](docs/agents/configuration.md) identifies shared and local settings;
+use their existing owners rather than adding another instruction or configuration layer.
+
 Read these in order:
 
 1. [`docs/PRD.md`](docs/PRD.md) — what the harness is and what it claims to measure
@@ -24,6 +28,12 @@ python -m venv .venv
 # install pre-commit hooks
 pre-commit install
 ```
+
+On Windows, if the local GitNexus launcher is installed, run
+`powershell -NoProfile -File scripts/install-gitnexus-hooks.ps1` from the checkout.
+The hooks refresh the local graph after commits, merges, checkouts and rebases.
+Set `GITNEXUS_REFRESH=0` to skip a refresh. Check freshness before using the graph
+after direct file edits or a reset.
 
 **Use an isolated venv.** An unisolated Python installation can expose packages
 installed with `pip install --user`. `thinc` registers a pytest-randomly seeder

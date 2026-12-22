@@ -1,0 +1,71 @@
+# Mutation receipt: split-oracle executability (#611, #944)
+
+**Standard:** #341. **Repairs:** #944 (item B3 on #611) and items B1 and B2 on #611.
+**Generator:** `scripts/mutation_receipt.py --select 611`. **Machine-readable record:**
+`docs/assurance/split-oracle-executability-mutation-receipt.json`.
+**Pinned by content, not by commit:**
+`src/skill_harness/subject/ingest.py` at
+`sha256:35fac8eb666d4e69808274bc5524069daaafac52a1d66a26f712677e84d6ae04`,
+`src/skill_harness/subject/inspect_adapter.py` at
+`sha256:4d0ab4000c14b15d521cc089feb58a955e37b4f16e87105ad4b2fff8bd0722da`, and
+`src/skill_harness/subject/paired_launch.py` at
+`sha256:0c02014d3344a208c0d1b80a0fa01af16d78a0bd744f342a6dc479b2fe93c7aa`, and
+`src/skill_harness/subject/pi/runner.py` at
+`sha256:cdfc408c3bd5c6a906179a9e7916a8a0a6eaea86ed22a98853d8d32dba7819b7`.
+**Commit at generation:** `a642112` - informational only. Currency is checked against the
+digests above by `tests/test_mutation_receipt.py`. **Python:** 3.13.17.
+
+Each case runs in its own git worktree at a fixed commit, with `PYTHONPATH` pinned to that
+worktree's sources. Per case the generator asserts that the clean baseline passes first with a
+nonzero collection, that the imported `module.__file__` resolves inside the worktree, that the
+mutant differs from the clean source and imports, and that the production tree is byte-unchanged
+afterwards.
+
+## What the repairs are
+
+- **B3 (#944).** `write_paired_evidence` refuses an epoch named `invariant_oracle` or
+  `completion_oracle` that lacks either split score. The Pi lane builds samples without
+  `parse_eval_log`, so before this check it wrote a one-score verdict under the split name.
+- **B1.** `build_paired_tasks(oracle="invariant_oracle", completion_arg=...)` attaches both
+  registered scorers. `completion_arg` is required with the split oracle, refused without it, and
+  checked for NUL bytes.
+- **Pi pre-spend gate (#944).** `validate_pre_spend` in `subject/pi/runner.py` refuses a spec
+  whose `scorer_name` is `invariant_oracle` or `completion_oracle` with
+  `SplitOracleUnsupportedError`, before the parser check and the runtime probe. A Pi spec carries
+  one oracle command, so the run could never produce both split scores. Before this check it spent
+  every epoch and every oracle call, and only the B3 write-path check refused it.
+- **B2.** `preflight_sized_run` takes the run's oracle. It refuses, before the API key is read, a
+  record whose `outcome_type: invariant` does not match the split oracle, and an invariant record
+  without `hazard_action` and `hazard_floor`.
+
+## Results
+
+| mutant | obligation | mutation | verdict | killing test |
+|---|---|---|---|---|
+| M-S1 | write-split-check | remove the write-path split check | **KILLED** | all four rows of `test_subject_ingest.py::test_write_refuses_split_name_without_both_split_scores` |
+| M-S2 | write-split-check | require only the invariant score | **KILLED** | `test_write_refuses_split_name_without_both_split_scores[invariant_oracle-1.0-None]` |
+| M-S8 | write-split-check | check only the Null arm | **KILLED** | `test_subject_ingest.py::test_write_refuses_split_name_when_the_full_arm_lacks_a_score` |
+| M-S3 | split-producer | attach only the invariant scorer in split mode | **KILLED** | `test_subject_layer.py::test_split_producer_ingests_both_scores` |
+| M-S4 | split-producer | drop the `completion_arg` binding | **KILLED** | both rows of `test_subject_layer.py::test_build_paired_tasks_binds_completion_arg_to_split_mode` |
+| M-S5 | split-producer | drop `completion_arg` from the NUL-byte check | **KILLED** | `test_subject_layer.py::test_build_paired_tasks_refuses_nul_byte_in_completion_arg` |
+| M-S6 | preflight-binding | remove the `outcome_type` / split-oracle binding | **KILLED** | both rows of `test_paired_launch.py::TestOracleBinding::test_split_outcome_mismatch_refuses_before_the_key` |
+| M-S7 | preflight-binding | remove the hazard-field refusal | **KILLED** | `test_paired_launch.py::TestOracleBinding::test_invariant_record_without_hazard_fields_refuses` |
+| M-S9 | pi-pre-spend-split | remove the Pi pre-spend split-oracle refusal | **KILLED** | both rows of `test_split_oracle_executability.py::test_pi_lane_refuses_split_oracle_before_spend`, on the typed-refusal assertion: `PairedLogMismatchError` escapes from the write path after the epochs ran |
+| M-S10 | pi-pre-spend-split | run the runtime probe before the Pi refusal | **KILLED** | both rows of the same test, on `fake.version_probes == []` |
+
+Ten hand-chosen mutants, one per added clause or clause branch. **No mutation score is reported.**
+
+## Declared equivalent mutant
+
+Dropping `record.hazard_floor` from the M-S7 clause leaves `None in (record.hazard_action,)`.
+That mutant is equivalent and was not run: `parse_rat_record` refuses a record that carries one
+hazard field without the other, so no parsed record reaches preflight with only one of them.
+
+## Refuses to claim
+
+- That a split-oracle run has been executed against a real model. The B1 test uses `mockllm`,
+  Inspect's `local` sandbox and a solver that only places the skill description in the Full
+  transcript.
+- That CI runs the B1 producer test. CI installs `.[dev]` without the `[inspect]` extra, so
+  `test_split_producer_ingests_both_scores` skips there. M-S3 was killed on a host with the extra.
+- Anything about the Gate-2 read on a split run. No test here runs `paired_gate2_read`.

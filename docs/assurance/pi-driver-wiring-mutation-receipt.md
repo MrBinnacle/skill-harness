@@ -4,12 +4,31 @@
 (`src/skill_harness/subject/pi/runner.py`) and the container-boundary fix in
 `launcher.py`. **Generator:** `scripts/mutation_receipt.py --select mr-`.
 **Machine-readable record:** `docs/assurance/pi-driver-wiring-mutation-receipt.json`.
-**Pinned by content, not by commit:** `src/skill_harness/subject/pi/runner.py`
-at `sha256:74e9fefc2ac56316764f9b3627dda7dab0ed8be67eac150c8bd10b0a06b8d645` and
+**Latest generation, 2026-12-15 (UTC), #944.** `validate_pre_spend` now
+refuses a split-oracle `scorer_name` before its other checks, which changed
+the runner digest. At commit `a642112`, the generator reran the four driver
+mutants and the same named tests killed all four. The new refusal has its
+own mutants, M-S9 and M-S10, in
+`split-oracle-executability-mutation-receipt.md`.
+
+**Generation, 2026-12-15 (UTC).** At commit `9d31498`, the generator
+reran the four existing driver mutants on the current main integration.
+All four were killed by their named tests. The driver source digest did
+not change. Terminal-status behavior has separate local fixture tests.
+
+**Generation, 2026-12-12 (UTC).** The runner now refuses a non-success
+runtime status even when Pi exits with code zero (#889). At commit
+`a6fa125`, the generator reran all four existing wiring mutants. The clean
+selections passed, and the same named tests killed all four mutants. This
+run covers those existing obligations. Separate FakePi tests exercise the
+new refusal. No live Pi run was made. The JSON omits the
+host-specific scratch root in its recorded module paths.
+
+**Current content pins:** `src/skill_harness/subject/pi/runner.py` at
+`sha256:cdfc408c3bd5c6a906179a9e7916a8a0a6eaea86ed22a98853d8d32dba7819b7` and
 `src/skill_harness/subject/pi/launcher.py` at
 `sha256:e2c59a26358834052978e07f58ebb66f69dd98105a74f33ed9331e27730bad7e`.
-**Commit at generation:** `67c324e` — informational only; currency is checked
-against the digests above by `tests/test_mutation_receipt.py`.
+`tests/test_mutation_receipt.py` checks these digests, not the generation commit.
 
 **Fourth generation, 2026-10-15.** `67c324e` removed the `validated` keyword
 from `run_paired_evaluation`, so the driver always runs its pre-spend checks

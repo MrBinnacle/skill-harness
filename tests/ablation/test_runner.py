@@ -1665,7 +1665,6 @@ class TestCostReconciler:
                 runtime_conn=rt,
                 run_id="reconcile-test-run",
                 model_id="claude-sonnet-4-6",
-                skill_id=_SKILL_ID,
             )
             assert backfilled is True
 
@@ -1841,7 +1840,8 @@ class TestResumeReconcileSkillId:
         )
 
         row = rt.execute(
-            "SELECT skill_id FROM cost_ledger WHERE run_id = ? ORDER BY ledger_id DESC LIMIT 1",
+            "SELECT skill_id FROM cost_ledger"
+            " WHERE run_id = ? AND input_tok = 0 AND output_tok = 0",
             (run_id,),
         ).fetchone()
         assert row is not None, "reconcile_run_cost should have back-filled a cost_ledger row"

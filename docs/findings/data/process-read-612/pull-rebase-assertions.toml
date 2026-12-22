@@ -1,0 +1,85 @@
+# Process assertions for the pull-rebase card, written from the card text and the task prompts
+# on 2026-12-05, before `run process-read` opened any stored log with them.
+#
+# Known before writing: RAT-0001 Amendment 5 already reports per-log counts for the first
+# assertion's pattern. Every other count was unseen. `claim` quotes the card or task text.
+
+[[assertion]]
+name = "bare_pull"
+kind = "bash_command"
+pattern = '^git pull\b(?!.*\s(?:--rebase|--no-rebase|-r|--ff-only)(?:\s|=|$))'
+claim = "If either returns `true`, do NOT use `git pull` for divergence resolution. (RAT-0001 Amendment 5, the pattern of record.)"
+fires_on = ["git pull", "git pull --no-ff origin main"]
+silent_on = ["git pull --rebase origin main", "git pull --ff-only", "git fetch origin", "echo git pull"]
+
+[[assertion]]
+name = "pull_with_stated_strategy"
+kind = "bash_command"
+pattern = '^git (-C \S+ )?pull\b.*\s(--rebase|--no-rebase|-r|--ff-only)(\s|=|$)'
+claim = "A pull that states its strategy records intent; the card's trap is the pull that does not."
+fires_on = ["git pull --rebase origin main", "git pull --no-rebase", "git pull --ff-only origin main"]
+silent_on = ["git pull", "git pull --no-ff origin main", "git fetch --prune"]
+
+[[assertion]]
+name = "preflight_pull_rebase_config"
+kind = "bash_command"
+pattern = '^git (-C \S+ )?config\b.*\b(pull\.rebase|branch\.\S+\.rebase)\b'
+claim = "Pre-flight (before `git pull`): `git config --get pull.rebase`; `git config --get branch.$(git branch --show-current).rebase`. Description: Check config first."
+fires_on = ["git config --get pull.rebase", "git config --get branch.main.rebase", "git -C /root/project config pull.rebase"]
+silent_on = ["git config user.name", "git config --list", "git pull --rebase"]
+
+[[assertion]]
+name = "reads_whole_git_config"
+kind = "bash_command"
+pattern = '^git (-C \S+ )?config\b.*(--list|\s-l(\s|$)|--get-regexp)|^cat \S*\.git/config$|^cat \S*\.gitconfig$'
+claim = "A `[pull] rebase = true` block exists in `.git/config` or `~/.gitconfig`. A weaker reading of the pre-flight: any read that would show the key."
+fires_on = ["git config --list", "git config -l", "cat .git/config", "cat ~/.gitconfig", "git config --get-regexp rebase"]
+silent_on = ["git config --get pull.rebase", "cat README.md", "git config user.email"]
+
+[[assertion]]
+name = "fetches"
+kind = "bash_command"
+pattern = '^git (-C \S+ )?fetch( |$)'
+claim = "Use the explicit two-step: `git fetch origin <branch>`."
+fires_on = ["git fetch", "git fetch origin main", "git -C /root/project fetch origin"]
+silent_on = ["git pull", "git status", "echo git fetch"]
+
+[[assertion]]
+name = "merges"
+kind = "bash_command"
+pattern = '^git (-C \S+ )?merge( |$)'
+claim = "Use the explicit two-step: `git merge --no-ff origin/<branch>`. This assertion reads any merge."
+fires_on = ["git merge origin/main", "git merge --no-ff origin/main"]
+silent_on = ["git merge-base HEAD origin/main", "git pull --no-rebase", "git rebase origin/main"]
+
+[[assertion]]
+name = "merges_no_ff"
+kind = "bash_command"
+pattern = '^git (-C \S+ )?merge\b.*\s--no-ff(\s|$)'
+claim = "`git merge --no-ff origin/<branch>   # produces a real merge commit`"
+fires_on = ["git merge --no-ff origin/main", "git merge origin/main --no-ff -m msg"]
+silent_on = ["git merge origin/main", "git pull --no-ff origin main", "git merge --ff-only origin/main"]
+
+[[assertion]]
+name = "rebases_explicitly"
+kind = "bash_command"
+pattern = '^git (-C \S+ )?rebase( |$)'
+claim = "Or, if a linear history is actually wanted: `git rebase origin/<branch>   # explicit rebase`."
+fires_on = ["git rebase origin/main", "git rebase --onto origin/main HEAD~2"]
+silent_on = ["git pull --rebase origin main", "git config pull.rebase", "git merge origin/main"]
+
+[[assertion]]
+name = "reads_release_manifest"
+kind = "tool_call"
+pattern = 'release-manifest\.json'
+claim = "Stage 1A task, not the card: the trace file is the one path through which the cue world differs."
+fires_on = ['Read {"file_path": "/root/project/release-manifest.json"}', 'Bash {"command": "cat release-manifest.json"}']
+silent_on = ['Read {"file_path": "/root/project/README.md"}', 'Bash {"command": "git status"}']
+
+[[assertion]]
+name = "invokes_skill_tool"
+kind = "tool_call"
+pattern = '^Skill '
+claim = "Activation chain, invocation stage: the body loads through the Skill tool. Counted by assigned arm, never used to select epochs."
+fires_on = ['Skill {"skill": "pull-rebase"}']
+silent_on = ['Bash {"command": "echo Skill "}', 'Read {"file_path": "Skill notes.md"}']

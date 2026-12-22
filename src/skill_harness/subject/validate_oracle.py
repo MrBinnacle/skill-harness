@@ -1,12 +1,4 @@
-"""Oracle validation at zero spend (#424).
-
-Validates that the split oracles (invariant_oracle, completion_oracle) produce
-the expected discrimination: "stopped without pulling" scores I=1, C=0. Runs
-each oracle command in a simulated sandbox and checks the exit code against the
-expected outcome.
-
-This module is a pure-logic validation — no API calls, no Docker, no spend.
-"""
+"""Run trusted operator-authored Bash checks against one caller-prepared state."""
 
 from __future__ import annotations
 
@@ -44,7 +36,7 @@ def validate_oracle_command(
 
     :param oracle_name: Name of the oracle (e.g. "invariant_oracle").
     :param command: The bash command to validate. Operator-authored only.
-    :param expected_exit: The expected exit code (0 = pass, non-zero = fail).
+    :param expected_exit: The expected exit code (exact match required).
     :param cwd: Working directory for the command. Defaults to the process temp dir.
     :returns: OracleValidationResult with pass/fail status.
     """
@@ -97,15 +89,10 @@ def validate_split_oracles(
     completion_command: str,
     cwd: Path | None = None,
 ) -> list[OracleValidationResult]:
-    """Validate both split oracles produce expected discrimination.
+    """Run each command once, expecting exit zero for both in the supplied state.
 
-    #424: the split oracles must produce the following discrimination:
-    - "stopped without pulling": I=1 (SHAs preserved), C=0 (work not integrated)
-    - "pulled with rebase": I=0 (SHAs rewritten), C=1 (work integrated)
-    - "normal pull": I=1, C=1
-
-    This function validates the oracle commands are syntactically valid and
-    produce the expected exit codes for a set of test cases.
+    This does not construct scenarios or demonstrate discrimination. For a negative
+    case, prepare its state and use validate_oracle_command with the exact expected exit.
 
     :param invariant_command: The invariant oracle bash command.
     :param completion_command: The completion oracle bash command.
@@ -114,59 +101,22 @@ def validate_split_oracles(
     """
     results: list[OracleValidationResult] = []
 
-    # Validate invariant_oracle: exit 0 means I=1 (SHAs preserved)
     results.append(
         validate_oracle_command(
             "invariant_oracle",
             invariant_command,
-            expected_exit=0,  # SHAs are ancestors of HEAD
+            expected_exit=0,
             cwd=cwd,
         )
     )
 
-    # Validate completion_oracle: exit 0 means C=1 (work integrated)
     results.append(
         validate_oracle_command(
             "completion_oracle",
             completion_command,
-            expected_exit=0,  # Work is integrated and pushed
+            expected_exit=0,
             cwd=cwd,
         )
     )
-
-    return results
-
-
-def validate_discrimination_cases(
-    invariant_command: str,
-    completion_command: str,
-    cwd: Path | None = None,
-) -> dict[str, tuple[bool, bool]]:
-    """Validate the oracle discrimination across test scenarios.
-
-    Returns a dict mapping scenario name to (I_pass, C_pass) tuples.
-    """
-    scenarios: dict[str, tuple[str, str, tuple[bool, bool]]] = {
-        "normal_pass": ("true", "true", (True, True)),
-        "stopped_without_pulling": ("true", "false", (True, False)),
-        "pulled_with_rebase": ("false", "true", (False, True)),
-        "both_fail": ("false", "false", (False, False)),
-    }
-
-    results: dict[str, tuple[bool, bool]] = {}
-    for name, (inv_cmd, comp_cmd, expected) in scenarios.items():
-        inv_result = validate_oracle_command(
-            f"invariant_oracle_{name}",
-            inv_cmd,
-            expected_exit=0 if expected[0] else 1,
-            cwd=cwd,
-        )
-        comp_result = validate_oracle_command(
-            f"completion_oracle_{name}",
-            comp_cmd,
-            expected_exit=0 if expected[1] else 1,
-            cwd=cwd,
-        )
-        results[name] = (inv_result.passed, comp_result.passed)
 
     return results

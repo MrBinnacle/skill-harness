@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import subprocess
 from importlib.metadata import PackageNotFoundError, version
 
@@ -79,7 +80,7 @@ class HarnessPin(BaseModel):
         used as-is, or a tag/name, resolved to its digest via the local
         Docker daemon (pulling if absent).
 
-        :raises ValueError: if ``agent_version`` is "auto" — an unpinned agent
+        :raises ValueError: unless ``agent_version`` is an exact release — an unpinned agent
             version cannot yield admissible evidence (the agent could differ
             between arms or between repeats).
         :raises ValueError: if ``sandbox_image`` cannot be resolved to a
@@ -87,9 +88,9 @@ class HarnessPin(BaseModel):
             with no repo digest) — an unpinned image cannot yield admissible
             evidence either.
         """
-        if agent_version == "auto":
+        if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", agent_version):
             raise ValueError(
-                "agent_version='auto' is not pinnable: resolve to an exact "
+                f"agent_version={agent_version!r} is not pinnable: resolve to an exact "
                 "version first (inadmissible otherwise, per the v0.2 gate)"
             )
         return cls(

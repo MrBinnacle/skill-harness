@@ -62,7 +62,11 @@ from skill_harness.ablation.path_c import (
     decide_clause,
     registered_thresholds,
 )
-from skill_harness.ablation.reconciler import reconcile_run_cost
+from skill_harness.ablation.reconciler import (
+    LedgerExceedsEvidenceError,
+    reconcile_run_cost,
+    reconcile_run_cost_in_transaction,
+)
 from skill_harness.ablation.render import ConditionRenderer
 from skill_harness.ablation.stopping import (
     N_INC,
@@ -101,12 +105,12 @@ from skill_harness.storage.models import (
     RunWrite,
     SampleWrite,
 )
+from skill_harness.storage.recovery import TERMINAL_RUN_STATES
 from skill_harness.storage.repositories.evidence.confound_events import insert_confound_event
 from skill_harness.storage.repositories.evidence.oracle_verdicts import mint_oracle_verdict
 from skill_harness.storage.repositories.evidence.runs import (
     complete_run,
     count_arm_samples_by_arm,
-    get_run_by_id,
     insert_arm_sample,
     insert_clause_run_outcome,
     insert_run,
@@ -425,6 +429,10 @@ class BudgetAbortedError(Exception):
         self.usd_cap = usd_cap
 
 
+class ResumeRefusedError(ValueError):
+    """Raised before any write or call when a run must not resume."""
+
+
 class ReceiptArmsMismatchError(ValueError):
     """Raised when a run's declared arms and a receipt's declared arms disagree (#554).
 
@@ -639,14 +647,7 @@ class AblationRunner:
         # spend. A record that does not carry them is refused here rather than
         # part-way through a paid run, and the refusal is recorded on every
         # clause result instead of leaving the decision silently unmade.
-        self._path_c_thresholds = None
-        self._path_c_unavailable_reason = "no_ratification_reference"
-        if ratification_path is not None:
-            try:
-                self._path_c_thresholds = registered_thresholds(ratification_path)
-                self._path_c_unavailable_reason = None
-            except UnregisteredThresholdsError:
-                self._path_c_unavailable_reason = "unregistered_thresholds"
+        self._resolve_path_c(ratification_path)
 
         run_config = RunConfig(
             run_id=run_id,
@@ -771,6 +772,8 @@ class AblationRunner:
         except BudgetAbortedError as exc:
             # Mark run as aborted in runtime
             self._handle_budget_abort(exc, run_id, samples_collected)
+        except SubjectCallError as exc:
+            self._handle_call_failure(exc, run_id, samples_collected)
 
         # Stamp completed_at exactly ONCE (A20 carve-out, single-shot per REL-1 spec).
         # "Completed" means the clause loop reached its natural stopping condition for each
@@ -781,24 +784,9 @@ class AblationRunner:
         with writer_transaction(self._evidence):
             complete_run(self._evidence, run_id, completed_ts)
 
-        # Set terminal state in runtime (LAST runtime write, crash-vs-complete discriminator)
-        with writer_transaction(self._runtime):
-            update_run_progress(
-                self._runtime,
-                run_id,
-                state="completed",
-                samples_collected=samples_collected,
-                last_heartbeat=completed_ts,
-            )
-
-        # Post-run: reconcile cost (A41)
-        reconcile_run_cost(
-            evidence_conn=self._evidence,
-            runtime_conn=self._runtime,
-            run_id=run_id,
-            model_id=subject_model,
-            skill_id=skill_id,
-        )
+        # Terminal state in runtime (LAST runtime write, crash-vs-complete discriminator),
+        # committed with the cost reconcile (A41).
+        self._end_run(run_id, "completed", samples_collected, completed_ts)
 
         return clause_results
 
@@ -809,6 +797,7 @@ class AblationRunner:
         user_message: str,
         max_usd: float = 5.0,
         subject_model: str = "claude-sonnet-4-6",
+        ratification_path: Path | str | None = None,
     ) -> list[ClauseResult]:
         """Resume an incomplete run (A40 idempotency + resume).
 
@@ -819,44 +808,47 @@ class AblationRunner:
         :param clauses: Clause specs (same as original run).
         :param user_message: Task prompt (same as original run).
         :param max_usd: Budget cap.
-        :param subject_model: Subject model ID.
+        :param subject_model: Subject model ID (same as original run).
+        :param ratification_path: RATIFIED record frozen by the original run. It
+            supplies the Path C thresholds, as it does in run_ablation.
         :returns: List of ClauseResult.
         :raises ValueError: If the run does not exist or is already complete.
+        :raises RatificationError: If the record cannot be read. Raised before any
+            write or subject call.
         """
+        self._resolve_path_c(ratification_path)
+
         # Verify run exists and is resumable
         existing = self._get_existing_samples(run_id)
         progress = get_run_progress_by_id(self._runtime, run_id)
         if progress is None:
             raise ValueError(f"Run {run_id!r} does not exist in runtime.run_progress")
-        if progress["state"] == "completed":
-            raise ValueError(f"Run {run_id!r} is already completed")
-
-        # F-2 (S55 hostile review): derive skill_id from the run's own persisted
-        # evidence.runs row rather than widening this method's public signature.
-        # evidence.runs.skill_id is NOT NULL (schema) and immutable after insert
-        # (A20), so a resumable run (verified to exist above) always has one.
-        run_row = get_run_by_id(self._evidence, run_id)
-        skill_id = run_row["skill_id"] if run_row is not None else None
-
-        # MAJOR-2: re-derive samples_collected + usd_spent from EVIDENCE (authoritative),
-        # not from runtime progress, so a crash between the evidence commit and the runtime
-        # budget update cannot let the A42 hard cap be overspent after resume. Reconcile the
-        # runtime budget row to the evidence sum BEFORE re-entering the sampling loop.
-        samples_collected = self._evidence_samples_collected(run_id)
-        evidence_usd = self._evidence_usd_spent(run_id)
+        if progress["state"] in TERMINAL_RUN_STATES:
+            raise ResumeRefusedError(
+                f"Run {run_id!r} ended in state {progress['state']!r}; a resume never "
+                "spends on a run that has ended."
+            )
         budget = get_run_budget_by_id(self._runtime, run_id)
-        if budget is not None and evidence_usd > budget["usd_spent"]:
-            with writer_transaction(self._runtime):
-                update_run_budget_spend(
-                    self._runtime,
-                    run_id,
-                    tokens_spent_in=budget["tokens_spent_in"],
-                    tokens_spent_out=budget["tokens_spent_out"],
-                    cache_write_in=budget["cache_write_in"],
-                    cache_read_in=budget["cache_read_in"],
-                    usd_spent=evidence_usd,
-                    last_updated=self._now(),
-                )
+        if budget is None:
+            raise ResumeRefusedError(
+                f"Run {run_id!r} has no run_budget row, so the cap it froze is unknown."
+            )
+        if max_usd > budget["hard_cap_usd"]:
+            raise ResumeRefusedError(
+                f"Run {run_id!r} froze hard_cap_usd ${budget['hard_cap_usd']:.2f}, and "
+                f"this resume names ${max_usd:.2f}. A resume cannot raise the frozen cap; to "
+                "spend more, start a fresh run under a newly ratified record."
+            )
+
+        # MAJOR-2: re-derive samples_collected from EVIDENCE (authoritative), and bring the
+        # ledger and budget up to the evidence BEFORE re-entering the sampling loop, so a
+        # crash between the evidence commit and the runtime commit cannot let the A42 hard
+        # cap be overspent after resume.
+        samples_collected = self._evidence_samples_collected(run_id)
+        try:
+            reconcile_run_cost(self._evidence, self._runtime, run_id, self._subject_model_id)
+        except LedgerExceedsEvidenceError as exc:
+            raise ResumeRefusedError(str(exc)) from exc
 
         # Build the expected plan
         clause_to_axis_map = {c.clause_id: c.axis for c in clauses}
@@ -896,30 +888,27 @@ class AblationRunner:
                     )
         except BudgetAbortedError as exc:
             self._handle_budget_abort(exc, run_id, samples_collected)
+        except SubjectCallError as exc:
+            self._handle_call_failure(exc, run_id, samples_collected)
 
         # Stamp completed_at
         completed_ts = self._now()
         with writer_transaction(self._evidence):
             complete_run(self._evidence, run_id, completed_ts)
 
-        with writer_transaction(self._runtime):
-            update_run_progress(
-                self._runtime,
-                run_id,
-                state="completed",
-                samples_collected=samples_collected,
-                last_heartbeat=completed_ts,
-            )
-
-        reconcile_run_cost(
-            evidence_conn=self._evidence,
-            runtime_conn=self._runtime,
-            run_id=run_id,
-            model_id=subject_model,
-            skill_id=skill_id,
-        )
+        self._end_run(run_id, "completed", samples_collected, completed_ts)
 
         return clause_results
+
+    def _resolve_path_c(self, ratification_path: Path | str | None) -> None:
+        self._path_c_thresholds = None
+        self._path_c_unavailable_reason = "no_ratification_reference"
+        if ratification_path is not None:
+            try:
+                self._path_c_thresholds = registered_thresholds(ratification_path)
+                self._path_c_unavailable_reason = None
+            except UnregisteredThresholdsError:
+                self._path_c_unavailable_reason = "unregistered_thresholds"
 
     # ------------------------------------------------------------------
     # Declared-arm runs (#554): composition studies sample named arms.
@@ -1109,8 +1098,7 @@ class AblationRunner:
                         sample_id=str(uuid.uuid4()),
                         model_id=self._subject_model_id,
                     )
-                    self._write_cost_ledger(run_id, resp, sample_now, self._subject_model_id)
-                    self._update_budget_spend(run_id, resp)
+                    self._record_call_cost(run_id, resp, sample_now)
                     samples_collected += 1
 
                 with writer_transaction(self._runtime):
@@ -1124,6 +1112,8 @@ class AblationRunner:
 
         except BudgetAbortedError as exc:
             self._handle_budget_abort(exc, run_id, samples_collected)
+        except SubjectCallError as exc:
+            self._handle_call_failure(exc, run_id, samples_collected)
 
         # Completeness gate (#554 AC6): every declared arm must hold at least
         # one arm_samples row. Evidence is the authority, so the gate reads
@@ -1133,16 +1123,13 @@ class AblationRunner:
         counts = count_arm_samples_by_arm(self._evidence, run_id)
         unsampled = [arm.name for arm in arm_specs if counts.get(arm.name, 0) == 0]
         if unsampled:
-            failure_ts = self._now()
-            with writer_transaction(self._runtime):
-                update_run_progress(
-                    self._runtime,
-                    run_id,
-                    state="failed",
-                    samples_collected=samples_collected,
-                    last_heartbeat=failure_ts,
-                    error="declared_arm_never_sampled: " + ", ".join(unsampled),
-                )
+            self._end_run(
+                run_id,
+                "failed",
+                samples_collected,
+                self._now(),
+                error="declared_arm_never_sampled: " + ", ".join(unsampled),
+            )
             raise ArmNeverSampledError(run_id, unsampled)
 
         # Stamp completed_at exactly ONCE (A20 carve-out), as run_ablation does.
@@ -1150,23 +1137,8 @@ class AblationRunner:
         with writer_transaction(self._evidence):
             complete_run(self._evidence, run_id, completed_ts)
 
-        with writer_transaction(self._runtime):
-            update_run_progress(
-                self._runtime,
-                run_id,
-                state="completed",
-                samples_collected=samples_collected,
-                last_heartbeat=completed_ts,
-            )
-
-        # Post-run: reconcile cost (A41). Evidence sum includes arm_samples.usd.
-        reconcile_run_cost(
-            evidence_conn=self._evidence,
-            runtime_conn=self._runtime,
-            run_id=run_id,
-            model_id=subject_model,
-            skill_id=skill_id,
-        )
+        # The reconcile's evidence sum includes arm_samples.usd (A41).
+        self._end_run(run_id, "completed", samples_collected, completed_ts)
 
         return [
             ArmResult(arm_name=arm.name, samples_collected=samples_per_arm) for arm in arm_specs
@@ -1399,8 +1371,7 @@ class AblationRunner:
                         full_sample_id,
                         self._subject_model_id,
                     )
-                    self._write_cost_ledger(run_id, full_resp, full_now, self._subject_model_id)
-                    self._update_budget_spend(run_id, full_resp)
+                    self._record_call_cost(run_id, full_resp, full_now)
                     samples_collected += 1
                     sample_index_full += 1
                     full_output = full_resp.output_text
@@ -1427,8 +1398,7 @@ class AblationRunner:
                         abl_sample_id,
                         self._subject_model_id,
                     )
-                    self._write_cost_ledger(run_id, abl_resp, abl_now, self._subject_model_id)
-                    self._update_budget_spend(run_id, abl_resp)
+                    self._record_call_cost(run_id, abl_resp, abl_now)
                     samples_collected += 1
                     sample_index_ablated += 1
                     ablated_output = abl_resp.output_text
@@ -1454,8 +1424,7 @@ class AblationRunner:
                         null_sample_id,
                         self._subject_model_id,
                     )
-                    self._write_cost_ledger(run_id, null_resp, null_now, self._subject_model_id)
-                    self._update_budget_spend(run_id, null_resp)
+                    self._record_call_cost(run_id, null_resp, null_now)
                     samples_collected += 1
                     sample_index_null += 1
                     null_output = null_resp.output_text
@@ -1656,25 +1625,69 @@ class AblationRunner:
         --strict`` could not see. Taking the exception explicitly makes the contract
         checkable at the call site.
         """
-        abort_ts = self._now()
+        self._end_run(
+            run_id, "aborted_budget", samples_collected, self._now(), error="budget_exhausted"
+        )
+        raise exc
+
+    def _handle_call_failure(
+        self, exc: SubjectCallError, run_id: str, samples_collected: int
+    ) -> NoReturn:
+        """End the run ``failed`` after a subject call error, then re-raise ``exc``.
+
+        The failed attempts may have been billed. Their cost is unknown, so it is
+        not recorded as any amount; the ``error`` column says so. A failed run is
+        terminal, so a resume refuses it and no further call is made for it.
+        """
+        self._end_run(
+            run_id,
+            "failed",
+            samples_collected,
+            self._now(),
+            error=f"subject_call_failed (cost of the failed attempts unknown): {exc}",
+        )
+        raise exc
+
+    def _end_run(
+        self,
+        run_id: str,
+        state: str,
+        samples_collected: int,
+        ts: str,
+        error: str | None = None,
+    ) -> None:
+        """Reconcile cost and write the terminal ``state`` in one runtime transaction.
+
+        A crash leaves both or neither, so no run reaches a terminal state with its
+        ledger or budget short of its evidence (#918), and the reconcile never
+        decides whether the run may resume. A ledger above the evidence does not
+        stop the run from ending: the reconcile writes nothing for it, and the
+        discrepancy is appended to ``error``.
+        """
         with writer_transaction(self._runtime):
-            update_run_budget_aborted(self._runtime, run_id, abort_ts, abort_ts)
+            try:
+                reconcile_run_cost_in_transaction(
+                    self._evidence, self._runtime, run_id, self._subject_model_id
+                )
+            except LedgerExceedsEvidenceError as exc:
+                error = f"{error}; {exc}" if error else str(exc)
+            if state == "aborted_budget":
+                update_run_budget_aborted(self._runtime, run_id, ts, ts)
             update_run_progress(
                 self._runtime,
                 run_id,
-                state="aborted_budget",
+                state=state,
                 samples_collected=samples_collected,
-                last_heartbeat=abort_ts,
-                error="budget_exhausted",
+                last_heartbeat=ts,
+                error=error,
             )
-        raise exc
 
     def _check_budget(self, run_id: str, max_usd: float, projected_cost: float) -> None:
         """Pre-call budget gate (A42).
 
         REL-7: this is a pre-call READ of the current spend, not a transactional
         reservation. The check (here) and the post-call spend update
-        (``_update_budget_spend``) are two SEPARATE ``BEGIN IMMEDIATE`` transactions.
+        (``_record_call_cost``) are two SEPARATE ``BEGIN IMMEDIATE`` transactions.
         Correctness in v0.1 rests on **single-threaded serialization** of the runner,
         not on holding a reservation across the API call (a true reservation would
         require an in-transaction debit, which v0.1 does not do). The single-writer
@@ -1692,22 +1705,45 @@ class AblationRunner:
             if current_spend + projected_cost > max_usd:
                 raise BudgetAbortedError(run_id, current_spend, max_usd)
 
-    def _update_budget_spend(self, run_id: str, resp: SubjectResponse) -> None:
-        """Reconcile budget after a call (A42 post-call write)."""
+    def _record_call_cost(self, run_id: str, resp: SubjectResponse, ts: str) -> None:
+        """Write a sample's cost_ledger row and run_budget increment in one runtime transaction.
+
+        Called after the sample's evidence commit (A25), so a crash leaves the call
+        either fully in runtime or only in evidence, where a reconcile finds it (#917).
+        """
         with writer_transaction(self._runtime):
-            budget = get_run_budget_by_id(self._runtime, run_id)
-            if budget is None:
-                return
-            update_run_budget_spend(
+            insert_cost_ledger_entry(
                 self._runtime,
-                run_id,
-                tokens_spent_in=budget["tokens_spent_in"] + resp.input_tokens,
-                tokens_spent_out=budget["tokens_spent_out"] + resp.output_tokens,
-                cache_write_in=budget["cache_write_in"] + resp.cache_creation_input_tokens,
-                cache_read_in=budget["cache_read_in"] + resp.cache_read_input_tokens,
-                usd_spent=budget["usd_spent"] + resp.usd,
-                last_updated=self._now(),
+                CostLedgerWrite(
+                    ts=ts,
+                    run_id=run_id,
+                    skill_id=None,
+                    model_id=self._subject_model_id,
+                    call_kind="subject",
+                    input_tok=resp.input_tokens,
+                    cache_write_tok=resp.cache_creation_input_tokens,
+                    cache_read_tok=resp.cache_read_input_tokens,
+                    output_tok=resp.output_tokens,
+                    usd=resp.usd,
+                ),
             )
+            self._add_budget_spend(run_id, resp)
+
+    def _add_budget_spend(self, run_id: str, resp: SubjectResponse) -> None:
+        """Add a call's tokens and cost to run_budget (A42); the caller holds the transaction."""
+        budget = get_run_budget_by_id(self._runtime, run_id)
+        if budget is None:
+            return
+        update_run_budget_spend(
+            self._runtime,
+            run_id,
+            tokens_spent_in=budget["tokens_spent_in"] + resp.input_tokens,
+            tokens_spent_out=budget["tokens_spent_out"] + resp.output_tokens,
+            cache_write_in=budget["cache_write_in"] + resp.cache_creation_input_tokens,
+            cache_read_in=budget["cache_read_in"] + resp.cache_read_input_tokens,
+            usd_spent=budget["usd_spent"] + resp.usd,
+            last_updated=self._now(),
+        )
 
     # ------------------------------------------------------------------
     # Evidence writes
@@ -1745,29 +1781,6 @@ class AblationRunner:
         )
         with writer_transaction(self._evidence):
             insert_sample(self._evidence, sample)
-
-    def _write_cost_ledger(
-        self,
-        run_id: str,
-        resp: SubjectResponse,
-        ts: str,
-        model_id: str,
-    ) -> None:
-        """Write a cost ledger entry to runtime.db (A41 projection)."""
-        entry = CostLedgerWrite(
-            ts=ts,
-            run_id=run_id,
-            skill_id=None,
-            model_id=model_id,
-            call_kind="subject",
-            input_tok=resp.input_tokens,
-            cache_write_tok=resp.cache_creation_input_tokens,
-            cache_read_tok=resp.cache_read_input_tokens,
-            output_tok=resp.output_tokens,
-            usd=resp.usd,
-        )
-        with writer_transaction(self._runtime):
-            insert_cost_ledger_entry(self._runtime, entry)
 
     def _write_verdict_and_confounds(
         self,
@@ -2046,16 +2059,16 @@ class AblationRunner:
         This must complete before fan-out across conditions. The warmup's OUTPUT
         is discarded (not used as a sample) but its cost is real
         (subject.py:warmup_shared_prefix docstring) and is counted against the
-        A42 budget cap via _update_budget_spend (A3 hostile-review fix) -- before
+        A42 budget cap via _add_budget_spend (A3 hostile-review fix) -- before
         this fix the entire SubjectResponse was discarded, so run_budget.usd_spent
         silently under-counted true spend by the warmup's cost on every run.
 
         NOTE (A3 scope): this updates runtime.run_budget.usd_spent only. It does
         NOT write a runtime.cost_ledger entry or an evidence.samples row. The A41
-        reconciler (reconcile_run_cost) treats evidence.samples.usd as the sole
-        source of truth and back-fills cost_ledger to MATCH that sum -- a
-        cost_ledger-only warmup entry with no evidence.samples counterpart would
-        be reconciled back OUT (net effect zero, not a fix). Representing warmup
+        reconciler (reconcile_run_cost) treats evidence usd as the sole source of
+        truth and refuses a ledger above that sum -- a cost_ledger-only warmup
+        entry with no evidence counterpart would make every reconcile of the run
+        raise LedgerExceedsEvidenceError. Representing warmup
         cost in the evidence-authoritative ledger/reconciler model would require
         either a schema change or a redefinition of reconcile_run_cost's
         arithmetic, both out of this fix's scope (flagged, not resolved here).
@@ -2065,7 +2078,8 @@ class AblationRunner:
         with contextlib.suppress(SubjectCallError):
             resp = self._subject.warmup_shared_prefix(system_blocks, user_message)
             # Warmup failure is non-fatal -- cache write discipline is best-effort.
-            self._update_budget_spend(run_id, resp)
+            with writer_transaction(self._runtime):
+                self._add_budget_spend(run_id, resp)
 
     # ------------------------------------------------------------------
     # Idempotency helpers (A40)
@@ -2087,20 +2101,6 @@ class AblationRunner:
         )
         row = cur.fetchone()
         return int(row[0]) if row else 0
-
-    def _evidence_usd_spent(self, run_id: str) -> float:
-        """SUM(usd) of samples already in evidence for a run (MAJOR-2 authoritative spend).
-
-        Evidence is the authoritative ledger (synchronous=FULL). A crash between the
-        evidence sample-commit and the runtime budget-spend update can leave runtime
-        under-counting; re-deriving from evidence closes the A42 over-spend gap.
-        """
-        cur = self._evidence.execute(
-            "SELECT COALESCE(SUM(usd), 0.0) FROM samples WHERE run_id = ? AND usd IS NOT NULL",
-            (run_id,),
-        )
-        row = cur.fetchone()
-        return float(row[0]) if row else 0.0
 
     def _load_sample(
         self, run_id: str, clause_id: str, condition: str, sample_index: int
