@@ -173,9 +173,10 @@ def check_exact_pin_constraint(
     new to bump to.  Returns the blocking ``==<version>`` string, or ``None``
     when no ``==`` pin on *target_package* is below *proposed_version*.
 
-    A pin gated only on an extra is skipped, because CI installs no anchor's
-    extras.  A pin with any other marker still blocks: one run of this check
-    covers every OS and Python version in the matrix.
+    A pin gated only on an extra is skipped: it binds only when something
+    requests that extra.  If CI does request it, pip refuses the bump at install
+    time instead.  A pin with any other marker still blocks: one run of this
+    check covers every OS and Python version in the matrix.
     """
     if requires_dist is None:
         return None

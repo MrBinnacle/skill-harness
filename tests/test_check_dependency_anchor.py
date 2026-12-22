@@ -691,6 +691,7 @@ class TestOptionalDependencyMarkers:
             'mypy==1.19.1; sys_platform == "win32"',
             'mypy==1.19.1; python_version == "3.12"',
             'mypy==1.19.1; extra == "dev" or sys_platform == "win32"',
+            "mypy==1.19.1; extra == 'dev' or sys_platform == 'win32'",
             'mypy==1.19.1; extra != "dev"',
         ],
     )
