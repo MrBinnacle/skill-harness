@@ -683,9 +683,7 @@ class TestOptionalDependencyMarkers:
     """The no-extra CI preflight must not drop other target environments."""
 
     def test_inactive_extra_does_not_block(self) -> None:
-        assert check_exact_pin_constraint(
-            ['mypy==1.19.1; extra == "dev"'], "mypy", "2.4.1"
-        ) is None
+        assert check_exact_pin_constraint(['mypy==1.19.1; extra == "dev"'], "mypy", "2.4.1") is None
 
     @pytest.mark.parametrize(
         "requirement",
@@ -701,8 +699,11 @@ class TestOptionalDependencyMarkers:
         assert check_exact_pin_constraint([requirement], "mypy", "2.4.1") == "==1.19.1"
 
     def test_optional_pin_does_not_hide_active_pin(self) -> None:
-        assert check_exact_pin_constraint(
-            ['mypy==1.19.1; extra == "dev"', "mypy==2.3.1"],
-            "mypy",
-            "2.4.1",
-        ) == "==2.3.1"
+        assert (
+            check_exact_pin_constraint(
+                ['mypy==1.19.1; extra == "dev"', "mypy==2.3.1"],
+                "mypy",
+                "2.4.1",
+            )
+            == "==2.3.1"
+        )
