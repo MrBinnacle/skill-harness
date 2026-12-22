@@ -8,7 +8,6 @@ import pytest
 
 from skill_harness.ablation.arms import ArmSpec
 from skill_harness.ablation.subject import (
-    OUTCOME_STOP_REASONS,
     SubjectClient,
     SubjectResponseRefusedError,
     served_as_requested,
@@ -123,7 +122,19 @@ def test_refused_response_is_recorded_and_charged_then_ends_the_run(
     assert store.scalar("SELECT completed_at FROM runs WHERE run_id = ?", run_id) is None
 
 
-@pytest.mark.parametrize("stop_reason", sorted(OUTCOME_STOP_REASONS))
+@pytest.mark.parametrize(
+    "stop_reason",
+    [
+        "end_turn",
+        "stop_sequence",
+        "max_tokens",
+        "model_context_window_exceeded",
+        "refusal",
+        "stop",
+        "length",
+        "content_filter",
+    ],
+)
 def test_outcome_stop_reasons_stay_in_an_arm_run(store: _ServingStore, stop_reason: str) -> None:
     store.every_call = {"stop_reason": stop_reason, "model": f"{_ARM_MODEL}-20260217"}
 
@@ -167,6 +178,7 @@ def test_outcome_stop_reasons_reach_a_clause_verdict(
         ("gpt-5.4", "gpt-4.5", False),
         ("gpt-5.4", "gpt-5.4-mini", False),
         ("claude-sonnet-5", "", False),
+        ("gpt-5.5", "gpt-5.5-2026-04-23-mini", False),
     ],
 )
 def test_served_as_requested(requested: str, served: str, same: bool) -> None:
