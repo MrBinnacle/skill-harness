@@ -51,7 +51,6 @@ import urllib.request
 from pathlib import Path
 from typing import Final
 
-from packaging.requirements import InvalidRequirement, Requirement
 from packaging.version import InvalidVersion, Version
 
 PYPI_URL: Final[str] = "https://pypi.org/pypi/{package}/{version}/json"
@@ -59,6 +58,9 @@ REQUIREMENT_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"^([A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?)\s*"
 )
 EXACT_PIN_PATTERN: Final[re.Pattern[str]] = re.compile(r"^==\s*([^\s,]+)")
+EXTRA_ONLY_MARKER_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"""extra\s*==\s*("[^"]+"|'[^']+')"""
+)
 
 
 class NetworkError(Exception):
@@ -184,18 +186,8 @@ def check_exact_pin_constraint(
             continue
         if match.group(1).lower().replace("-", "_") != target:
             continue
-        # Only exclude a dependency proven optional independent of OS/Python.
-        # Other marker expressions remain conservative: this preflight gate
-        # runs once for a matrix of targets, not just the current runner.
-        try:
-            marker = Requirement(req).marker
-        except InvalidRequirement:
-            marker = None  # Keep the prior exact-pin check on unknown metadata.
-        if (
-            marker is not None
-            and re.fullmatch(r'extra == "[^"]+"', str(marker))
-            and not marker.evaluate({"extra": ""})
-        ):
+        # Other markers still block: one run of this check covers every OS and Python in CI.
+        if EXTRA_ONLY_MARKER_PATTERN.fullmatch(req.partition(";")[2].strip()):
             continue
         rest = req.strip()[match.end() :].strip()
         # Drop extras, markers and comments; keep the specifier list.
