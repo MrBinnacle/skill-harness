@@ -46,7 +46,7 @@ def _make_text_block(text: str) -> MagicMock:
 
 def _make_response(
     content: list[MagicMock],
-    stop_reason: str = "tool_use",
+    stop_reason: str | None = "tool_use",
 ) -> MagicMock:
     resp = MagicMock()
     resp.content = content
@@ -180,6 +180,40 @@ def test_raises_when_no_tool_use_block(mock_anthropic_cls: MagicMock) -> None:
 
     with pytest.raises(ExtractorClaudeError, match="did not call the extract_clauses tool"):
         call_extract_clauses("Some body.")
+
+
+# ---------------------------------------------------------------------------
+# call_extract_clauses — inadmissible stop reason beside a valid tool call
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "stop_reason",
+    [
+        "schema_enforcement_failed",
+        "max_tokens",
+        "model_context_window_exceeded",
+        "refusal",
+        "pause_turn",
+        "stop_sequence",
+        "end_turn",
+        "a_reason_added_later",
+        None,
+    ],
+)
+@patch("skill_harness.extractor.claude.anthropic.Anthropic")
+def test_refuses_valid_looking_clauses_unless_the_stop_reason_is_tool_use(
+    mock_anthropic_cls: MagicMock, stop_reason: str | None
+) -> None:
+    """A response cut short can still carry a well-formed call that omits clauses."""
+    create = mock_anthropic_cls.return_value.messages.create
+    create.return_value = _make_response(
+        [_make_tool_use_block({"clauses": [_valid_raw_clause(0)]})], stop_reason=stop_reason
+    )
+
+    with pytest.raises(ExtractorClaudeError, match=f"stop reason {stop_reason!r}"):
+        call_extract_clauses("Some body.")
+    assert create.call_count == 1
 
 
 # ---------------------------------------------------------------------------

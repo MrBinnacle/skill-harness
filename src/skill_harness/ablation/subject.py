@@ -34,6 +34,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import re
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol, runtime_checkable
 
@@ -73,6 +74,10 @@ class SubjectCallError(Exception):
     def __init__(self, message: str, transient: bool = False) -> None:
         super().__init__(message)
         self.transient: bool = transient
+
+
+class SubjectResponseRefusedError(SubjectCallError):
+    """A billed response that cannot stand for the requested model's outcome."""
 
 
 # ---------------------------------------------------------------------------
@@ -128,9 +133,10 @@ class SubjectResponse:
     usd : float
         Estimated USD cost computed from token counts + model pricing.
     model : str
-        The model ID actually used.
+        The model ID the API returned.
     stop_reason : str
-        Stop reason from the API response (e.g. "end_turn", "max_tokens").
+        Stop reason from the API response (e.g. "end_turn", "max_tokens"), or
+        "unknown" when the response carried none.
     cost_source : CostSource
         Provenance of the ``usd`` value (A41 audit trail). Phase A.5:
           - "openrouter_response": pulled from ``response.usage.cost`` (preferred
@@ -307,6 +313,32 @@ def resolve_price_key(model: str) -> str:
     """
     _, separator, bare = model.partition("/")
     return bare if separator else model
+
+
+def _model_identity(model: str) -> tuple[list[str], list[str], str | None]:
+    """Split a model identifier into its name words, version numbers and snapshot date."""
+    match = re.fullmatch(r"(.*?)(?:-(\d{8}|\d{4}-\d{2}-\d{2}))?", resolve_price_key(model))
+    assert match is not None
+    parts = re.split(r"[-.]", match[1])
+    return (
+        [part for part in parts if not part.isdigit()],
+        [part for part in parts if part.isdigit()],
+        match[2],
+    )
+
+
+def served_as_requested(requested: str, served: str) -> bool:
+    """Whether the returned model identifier names the requested model.
+
+    Three spellings of one model are equal: a provider prefix, a dated snapshot of an
+    undated request, and OpenRouter's canonical slug, which writes
+    ``claude-opus-4.7`` as ``claude-4.7-opus-20260416``
+    (https://openrouter.ai/api/v1/models, read 2026-12-21). A request that names a
+    snapshot date is met only by that date.
+    """
+    words, version, date = _model_identity(requested)
+    served_words, served_version, served_date = _model_identity(served)
+    return (words, version) == (served_words, served_version) and date in (None, served_date)
 
 
 def lookup_price_row(model: str) -> dict[str, float]:
