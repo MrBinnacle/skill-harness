@@ -5,9 +5,9 @@
         "baseline_passes": true,
         "exit_code": 0,
         "module_file": "<temporary worktree root>/M-A1/scripts/check_dependency_anchor.py",
-        "source_digest": "1ed7e08ec528b1c48664db5df8c8ee3270217b74d8da40382e34b3ed94b28c9a",
+        "source_digest": "3bda421e1e9a012459398b048521acd53fdaf8aee12b7362396cb7bae0b2feb9",
         "tests_collected": 2,
-        "worktree_head": "7e583c43f6e4064695744c7b46f2e2f9bcca6303"
+        "worktree_head": "d77c0d7aed2baf0d51cb540e1141c2c017a6b3bb"
       },
       "description": "disable the exact-pin comparison: check_exact_pin_constraint never returns a blocking == pin, so a follower bump above an == anchor passes as the #549 scenario did",
       "killing_assertions": [
@@ -18,9 +18,9 @@
         "digests_differ": true,
         "exit_code": 1,
         "module_file": "<temporary worktree root>/M-A1/scripts/check_dependency_anchor.py",
-        "source_digest": "04bb8b847da7265d94ab2d9a6088797d04c23b7ac84752d082fc0aa2362ee0e2",
+        "source_digest": "6491e463a4ccfccf8e05685f629526398fe67f525efdcb1c418e0337845f48ed",
         "tests_collected": 2,
-        "worktree_head": "7e583c43f6e4064695744c7b46f2e2f9bcca6303"
+        "worktree_head": "d77c0d7aed2baf0d51cb540e1141c2c017a6b3bb"
       },
       "mutant_id": "M-A1",
       "notes": [],
@@ -32,18 +32,18 @@
       "verdict": "KILLED"
     }
   ],
-  "commit_under_test": "7e583c43f6e4064695744c7b46f2e2f9bcca6303",
+  "commit_under_test": "d77c0d7aed2baf0d51cb540e1141c2c017a6b3bb",
   "commit_under_test_is_informational": "A rebase rewrites this and later commits move HEAD past it. The authoritative pin is target_digests; currency is checked against those.",
   "production_tree_digest_after": {
-    "scripts/check_dependency_anchor.py": "1ed7e08ec528b1c48664db5df8c8ee3270217b74d8da40382e34b3ed94b28c9a"
+    "scripts/check_dependency_anchor.py": "3bda421e1e9a012459398b048521acd53fdaf8aee12b7362396cb7bae0b2feb9"
   },
   "production_tree_digest_before": {
-    "scripts/check_dependency_anchor.py": "1ed7e08ec528b1c48664db5df8c8ee3270217b74d8da40382e34b3ed94b28c9a"
+    "scripts/check_dependency_anchor.py": "3bda421e1e9a012459398b048521acd53fdaf8aee12b7362396cb7bae0b2feb9"
   },
   "production_tree_unchanged": true,
   "python": "3.13.17",
   "target_digests": {
-    "scripts/check_dependency_anchor.py": "1ed7e08ec528b1c48664db5df8c8ee3270217b74d8da40382e34b3ed94b28c9a"
+    "scripts/check_dependency_anchor.py": "3bda421e1e9a012459398b048521acd53fdaf8aee12b7362396cb7bae0b2feb9"
   },
   "target_files": [
     "scripts/check_dependency_anchor.py"

@@ -1641,9 +1641,9 @@ by `scripts/mutation_receipt.py --select 557-anchor-pin` into
 [`anchor-pin-mutation-receipt.json`](assurance/anchor-pin-mutation-receipt.json).
 
 - **Claims:** One named mutant (M-A1) was run in its own git worktree at
-  commit `7e583c4` under Python 3.13.17, against
+  commit `d77c0d7` under Python 3.13.17, against
   `scripts/check_dependency_anchor.py` at
-  `sha256:1ed7e08ec528b1c48664db5df8c8ee3270217b74d8da40382e34b3ed94b28c9a`,
+  `sha256:3bda421e1e9a012459398b048521acd53fdaf8aee12b7362396cb7bae0b2feb9`,
   and was KILLED by the named test node
   `tests/test_check_dependency_anchor.py::TestReproducesIssue549::test_reproduces`.
   The mutant replaces `if proposed > pinned:` with `if False:` so the
