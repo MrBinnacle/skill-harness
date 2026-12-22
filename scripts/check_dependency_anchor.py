@@ -58,6 +58,9 @@ REQUIREMENT_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"^([A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?)\s*"
 )
 EXACT_PIN_PATTERN: Final[re.Pattern[str]] = re.compile(r"^==\s*([^\s,]+)")
+EXTRA_ONLY_MARKER_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"""extra\s*==\s*("[^"]+"|'[^']+')"""
+)
 
 
 class NetworkError(Exception):
@@ -169,6 +172,11 @@ def check_exact_pin_constraint(
     and the defect this check exists for is the ``==`` anchor that has nothing
     new to bump to.  Returns the blocking ``==<version>`` string, or ``None``
     when no ``==`` pin on *target_package* is below *proposed_version*.
+
+    A pin gated only on an extra is skipped: it binds only when something
+    requests that extra.  If CI does request it, pip refuses the bump at install
+    time instead.  A pin with any other marker still blocks: one run of this
+    check covers every OS and Python version in the matrix.
     """
     if requires_dist is None:
         return None
@@ -182,6 +190,8 @@ def check_exact_pin_constraint(
         if not match:
             continue
         if match.group(1).lower().replace("-", "_") != target:
+            continue
+        if EXTRA_ONLY_MARKER_PATTERN.fullmatch(req.partition(";")[2].strip()):
             continue
         rest = req.strip()[match.end() :].strip()
         # Drop extras, markers and comments; keep the specifier list.

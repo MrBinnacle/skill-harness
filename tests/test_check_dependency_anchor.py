@@ -677,3 +677,33 @@ class TestSubprocessIntegration:
         )
         assert result.returncode == 0
         assert "refuse" in result.stdout.lower()
+
+
+class TestOptionalDependencyMarkers:
+    @pytest.mark.parametrize("marker", ['extra == "dev"', "extra == 'dev'", 'extra=="dev"'])
+    def test_inactive_extra_does_not_block(self, marker: str) -> None:
+        assert check_exact_pin_constraint([f"mypy==1.19.1; {marker}"], "mypy", "2.4.1") is None
+
+    @pytest.mark.parametrize(
+        "requirement",
+        [
+            "mypy==1.19.1",
+            'mypy==1.19.1; sys_platform == "win32"',
+            'mypy==1.19.1; python_version == "3.12"',
+            'mypy==1.19.1; extra == "dev" or sys_platform == "win32"',
+            "mypy==1.19.1; extra == 'dev' or sys_platform == 'win32'",
+            'mypy==1.19.1; extra != "dev"',
+        ],
+    )
+    def test_pin_without_extra_only_marker_still_blocks(self, requirement: str) -> None:
+        assert check_exact_pin_constraint([requirement], "mypy", "2.4.1") == "==1.19.1"
+
+    def test_optional_pin_does_not_hide_active_pin(self) -> None:
+        assert (
+            check_exact_pin_constraint(
+                ['mypy==1.19.1; extra == "dev"', "mypy==2.3.1"],
+                "mypy",
+                "2.4.1",
+            )
+            == "==2.3.1"
+        )
