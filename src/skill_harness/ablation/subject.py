@@ -105,8 +105,7 @@ _OPENROUTER_BASE_URL: str = "https://openrouter.ai/api/v1"
 #   table (used for direct OpenAI calls and as fallback when usage.cost is absent).
 CostSource = Literal["openrouter_response", "local_estimate"]
 
-# Stop reasons that end a tool-free call: Anthropic's, then OpenAI's. Truncation and
-# refusal are outcomes, so they are here; whether they count is the estimand's rule.
+# Stop reasons that end a tool-free call: Anthropic's, then OpenAI's.
 OUTCOME_STOP_REASONS: frozenset[str] = frozenset(
     {
         "end_turn",
@@ -331,7 +330,6 @@ def resolve_price_key(model: str) -> str:
 
 
 def _model_identity(model: str) -> tuple[list[str], list[str], str | None]:
-    """Split a model identifier into its name words, version numbers and snapshot date."""
     name = resolve_price_key(model)
     date = re.search(r"-(\d{8}|\d{4}-\d{2}-\d{2})\Z", name)
     parts = re.split(r"[-.]", name[: date.start()] if date else name)

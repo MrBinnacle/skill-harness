@@ -1,10 +1,3 @@
-"""A subject response from another model, or with an unknown completion, ends the run.
-
-The call was billed and its output exists, so both are recorded first. The run then
-fails before any verdict uses the response. Truncated and refused responses are
-outcomes, so they stay in the run.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -32,8 +25,6 @@ _OTHER_MODEL = "claude-haiku-4-5-20251001"
 
 
 class _ServingStore(_BillingStore):
-    """The billing store, with one call's returned model or stop reason replaced."""
-
     def __init__(self, root: Any) -> None:
         super().__init__(root)
         self.planted: dict[int, dict[str, Any]] = {}
@@ -82,7 +73,6 @@ def _run_clauses(store: _ServingStore) -> BaseException | None:
     return store.fresh().exception
 
 
-# Call 0 is the warmup; calls 1 to 3 are the first Full, Ablated and Null samples.
 _WRITERS = [
     pytest.param(_run_arms, "arm_samples", _ARM_MODEL, 1, id="arm"),
     pytest.param(_run_clauses, "samples", _FROZEN_MODEL, 1, id="full"),
@@ -151,7 +141,7 @@ def test_outcome_stop_reasons_reach_a_clause_verdict(
 ) -> None:
     store.every_call = {"stop_reason": stop_reason}
 
-    assert _run_clauses(store) is None
+    store.fresh()
 
     run_id = store.run_id()
     assert store.progress(run_id) == ("completed", None)

@@ -1757,21 +1757,11 @@ class AblationRunner:
     # ------------------------------------------------------------------
 
     def _sampled_model(self, resp: SubjectResponse) -> str:
-        """The requested identifier when the response matches it, else the returned one.
-
-        ``runs.config_json`` always keeps the requested identifier.
-        """
         if served_as_requested(self._subject_model_id, resp.model or ""):
             return self._subject_model_id
         return resp.model or "unknown"
 
     def _refuse_unattributable(self, resp: SubjectResponse) -> None:
-        """Stop the run on a response from another model or with an unknown completion.
-
-        Called after the sample and its cost are recorded.
-
-        :raises SubjectResponseRefusedError: The run then ends ``failed``.
-        """
         sampled = self._sampled_model(resp)
         if sampled != self._subject_model_id or resp.stop_reason not in OUTCOME_STOP_REASONS:
             raise SubjectResponseRefusedError(

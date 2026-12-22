@@ -182,11 +182,6 @@ def test_raises_when_no_tool_use_block(mock_anthropic_cls: MagicMock) -> None:
         call_extract_clauses("Some body.")
 
 
-# ---------------------------------------------------------------------------
-# call_extract_clauses — inadmissible stop reason beside a valid tool call
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     "stop_reason",
     [
@@ -205,7 +200,6 @@ def test_raises_when_no_tool_use_block(mock_anthropic_cls: MagicMock) -> None:
 def test_refuses_valid_looking_clauses_unless_the_stop_reason_is_tool_use(
     mock_anthropic_cls: MagicMock, stop_reason: str | None
 ) -> None:
-    """A response cut short can still carry a well-formed call that omits clauses."""
     create = mock_anthropic_cls.return_value.messages.create
     create.return_value = _make_response(
         [_make_tool_use_block({"clauses": [_valid_raw_clause(0)]})], stop_reason=stop_reason
