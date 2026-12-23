@@ -42,6 +42,14 @@ _XML_TAG = re.compile(r"</?[A-Za-z][^>]*>")
 # Two backslash-joined path segments of >=2 chars each ("scripts\helper.py").
 # Single-char escapes like "\n" or "\t" inside strings do not match.
 _WINDOWS_PATH = re.compile(r"\b[A-Za-z0-9_.:-]{2,}\\[A-Za-z0-9_.\\-]{2,}\b")
+# A ```dot fence, and the escapes Graphviz defines inside labels: \n \l \r line
+# breaks and the \N \G \E \T \H \L name substitutions. "RED\nWrite" there is
+# a label line break, not a Windows path. Any other backslash is still checked.
+_DOT_FENCE = re.compile(
+    r"^[ \t]{0,3}(`{3,}|~{3,})[ \t]*(?:dot|graphviz|gv)\b.*?(?:^[ \t]{0,3}\1|\Z)",
+    re.MULTILINE | re.DOTALL | re.IGNORECASE,
+)
+_DOT_ESCAPE = re.compile(r"\\[nlrNGETHL]")
 _FIRST_PERSON = re.compile(r"^\s*I\b|\bI can\b|\bI will\b|\bI help\b")
 _TRIGGER_VOCAB = re.compile(
     r"\buse (this )?when\b|\bwhen (the user|you|working|asked)\b", re.IGNORECASE
@@ -104,7 +112,18 @@ class ArtifactAuditReport(BaseModel):
 
 def _check_name(parsed: ParsedSkill) -> list[AuditFinding]:
     findings: list[AuditFinding] = []
-    fm_name = parsed.frontmatter.get("name")
+    if parsed.undecodable("name"):
+        findings.append(
+            AuditFinding(
+                level="warn",
+                code="name-unparsed",
+                message="frontmatter 'name' is not a single-line YAML scalar this audit "
+                "can decode (multi-line, flow, tag or unterminated quote) — name "
+                "checks skipped (UNMEASURED, not passed)",
+            )
+        )
+        return findings
+    fm_name = parsed.value("name")
     if fm_name is None:
         findings.append(
             AuditFinding(
@@ -154,8 +173,8 @@ _YAML_BLOCK_SCALAR_INDICATORS = frozenset({"|", ">", "|-", ">-", "|+", ">+"})
 
 def _check_description(parsed: ParsedSkill) -> list[AuditFinding]:
     findings: list[AuditFinding] = []
-    desc = parsed.frontmatter.get("description", "")
-    if desc.strip() in _YAML_BLOCK_SCALAR_INDICATORS:
+    raw_desc = parsed.frontmatter.get("description", "")
+    if raw_desc.strip() in _YAML_BLOCK_SCALAR_INDICATORS:
         # The shared frontmatter parser is intentionally single-line-only; a
         # block scalar leaves us holding the indicator character. Refusing to
         # judge is the honest verdict — pretending ">" is the description is
@@ -170,6 +189,18 @@ def _check_description(parsed: ParsedSkill) -> list[AuditFinding]:
             )
         )
         return findings
+    if parsed.undecodable("description"):
+        findings.append(
+            AuditFinding(
+                level="info",
+                code="description-unparsed",
+                message="description is not a single-line YAML scalar this audit can "
+                "decode (continuation lines, flow collection, tag or unterminated "
+                "quote) — description content checks skipped (UNMEASURED, not passed)",
+            )
+        )
+        return findings
+    desc = parsed.value("description") or ""
     if not desc.strip():
         findings.append(
             AuditFinding(
@@ -225,6 +256,11 @@ def _check_description(parsed: ParsedSkill) -> list[AuditFinding]:
     return findings
 
 
+def _body_without_dot_escapes(body: str) -> str:
+    """Blank out Graphviz label escapes inside DOT code fences."""
+    return _DOT_FENCE.sub(lambda m: _DOT_ESCAPE.sub(" ", m.group(0)), body)
+
+
 def _check_body(parsed: ParsedSkill) -> list[AuditFinding]:
     findings: list[AuditFinding] = []
     n_lines = len(parsed.body.splitlines())
@@ -245,7 +281,7 @@ def _check_body(parsed: ParsedSkill) -> list[AuditFinding]:
                 message=f"body {n_lines} lines (budget {BODY_MAX_LINES})",
             )
         )
-    win_paths = _WINDOWS_PATH.findall(parsed.body)
+    win_paths = _WINDOWS_PATH.findall(_body_without_dot_escapes(parsed.body))
     if win_paths:
         sample = ", ".join(repr(p) for p in win_paths[:3])
         findings.append(
@@ -264,30 +300,38 @@ def _check_body(parsed: ParsedSkill) -> list[AuditFinding]:
 # ---------------------------------------------------------------------------
 
 
-def _description_is_unparsed_block_scalar(parsed: ParsedSkill) -> bool:
-    desc = parsed.frontmatter.get("description", "")
-    return desc.strip() in _YAML_BLOCK_SCALAR_INDICATORS
-
-
 def _router_listing_is_readable(parsed: ParsedSkill) -> bool:
     """True when name + description can support a standing-cost measurement.
 
-    The router listing line is those two keys. Readable only if both are present,
-    non-empty, and description is not a bare YAML block-scalar indicator the
-    minimal parser cannot expand.
+    The router listing line is those two keys. Readable only if both decode to
+    non-empty single-line YAML scalars.
     """
-    name = parsed.frontmatter.get("name")
-    if name is None or not str(name).strip():
-        return False
-    description = parsed.frontmatter.get("description")
-    if description is None or not str(description).strip():
-        return False
-    return not _description_is_unparsed_block_scalar(parsed)
+    return all((parsed.value(key) or "").strip() for key in ("name", "description"))
 
 
-def _is_disable_model_invocation(parsed: ParsedSkill) -> bool:
-    flag = parsed.frontmatter.get("disable-model-invocation", "")
-    return flag.strip().lower() == "true"
+# YAML 1.2 core-schema booleans, plain scalars only.
+_YAML_TRUE: Final[frozenset[str]] = frozenset({"true", "True", "TRUE"})
+_YAML_FALSE: Final[frozenset[str]] = frozenset({"false", "False", "FALSE", ""})
+
+Listing = Literal["unlisted", "listed", "ambiguous"]
+
+
+def _listing_state(parsed: ParsedSkill) -> Listing:
+    """Read ``disable-model-invocation`` as a YAML parser would.
+
+    ``ambiguous`` covers a quoted ``"true"`` (a string, not a boolean) and any
+    value that does not decode: whether the runtime hides the skill then is
+    not established here.
+    """
+    key = "disable-model-invocation"
+    if key not in parsed.frontmatter:
+        return "listed"
+    scalar = parsed.frontmatter_scalars.get(key)
+    if scalar is None or not scalar.plain:
+        return "ambiguous"
+    if scalar.text in _YAML_TRUE:
+        return "unlisted"
+    return "listed" if scalar.text in _YAML_FALSE else "ambiguous"
 
 
 def _compute_standing_cost(
@@ -302,8 +346,21 @@ def _compute_standing_cost(
     """
     findings: list[AuditFinding] = []
 
-    if _is_disable_model_invocation(parsed):
+    listing = _listing_state(parsed)
+    if listing == "unlisted":
         return 0, 0, findings
+    if listing == "ambiguous":
+        findings.append(
+            AuditFinding(
+                level="warn",
+                code="disable-model-invocation-ambiguous",
+                message="disable-model-invocation is set but is not a plain YAML "
+                'boolean (e.g. a quoted "true") — whether the runtime lists the '
+                "skill is not established, so standing cost is UNMEASURED; write "
+                "true or false unquoted",
+            )
+        )
+        return None, None, findings
 
     if not _router_listing_is_readable(parsed):
         findings.append(
@@ -320,9 +377,7 @@ def _compute_standing_cost(
     # Lazy import: count_tokens loads tiktoken on first use; audit stays import-safe.
     from skill_harness.oracles.tier1.verbosity import count_tokens
 
-    name = parsed.frontmatter.get("name", "")
-    description = parsed.frontmatter.get("description", "")
-    raw = count_tokens(name) + count_tokens(description)
+    raw = count_tokens(parsed.value("name") or "") + count_tokens(parsed.value("description") or "")
     calibrated = round(raw * STANDING_COST_CALIBRATION_FACTOR)
     return raw, calibrated, findings
 
@@ -437,6 +492,34 @@ def _compute_aux_cost(
 # ---------------------------------------------------------------------------
 
 
+def _tokenizer_failure() -> str | None:
+    """Return why the offline tokenizer cannot load, or ``None`` when it can.
+
+    tiktoken fetches the public ``cl100k_base`` vocabulary once and caches it.
+    On a cold cache with no network that fetch fails; the audit then records
+    every token figure as UNMEASURED instead of crashing.
+    """
+    from skill_harness.oracles.tier1.verbosity import ENCODING_NAME, get_encoding
+
+    try:
+        get_encoding()
+    except Exception as exc:  # tiktoken raises requests/OSError/ValueError variants
+        return f"{ENCODING_NAME}: {type(exc).__name__}"
+    return None
+
+
+def _tokenizer_unavailable_finding(reason: str) -> AuditFinding:
+    return AuditFinding(
+        level="warn",
+        code="tokenizer-unavailable",
+        message=f"offline tokenizer could not load ({reason}) — standing, fired and "
+        "aux cost UNMEASURED. tiktoken downloads the public cl100k_base vocabulary "
+        "(about 1.7 MB, no API key, no model call) on first use and caches it; "
+        "run once with network access, or point TIKTOKEN_CACHE_DIR at a "
+        "pre-seeded cache",
+    )
+
+
 def audit_skill_artifact(path: Path) -> ArtifactAuditReport:
     """Run the full offline audit on one skill artifact.
 
@@ -445,15 +528,26 @@ def audit_skill_artifact(path: Path) -> ArtifactAuditReport:
     :raises OSError: unreadable file (propagated).
     """
     parsed = parse_skill_file(path)
-    standing_raw, standing_cal, standing_findings = _compute_standing_cost(parsed)
-    fired_raw, fired_cal = _compute_fired_cost(parsed)
-    aux_raw, aux_cal, aux_findings = _compute_aux_cost(path)
+    standing_raw: int | None = None
+    standing_cal: int | None = None
+    fired_raw: int | None = None
+    fired_cal: int | None = None
+    aux_raw: int | None = None
+    aux_cal: int | None = None
+    cost_findings: list[AuditFinding]
+    tokenizer_failure = _tokenizer_failure()
+    if tokenizer_failure is None:
+        standing_raw, standing_cal, cost_findings = _compute_standing_cost(parsed)
+        fired_raw, fired_cal = _compute_fired_cost(parsed)
+        aux_raw, aux_cal, aux_findings = _compute_aux_cost(path)
+        cost_findings += aux_findings
+    else:
+        cost_findings = [_tokenizer_unavailable_finding(tokenizer_failure)]
     findings = [
         *_check_name(parsed),
         *_check_description(parsed),
         *_check_body(parsed),
-        *standing_findings,
-        *aux_findings,
+        *cost_findings,
     ]
 
     # Evaluability preflight: the authoritative list of mechanically scorable

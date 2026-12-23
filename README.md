@@ -170,8 +170,10 @@ deliberately poisoned receipts are rejected.
 Start with the zero-cost offline audit. Move to a ratified paid comparison only when the evidence
 path justifies it. The install and audit commands are at the top of this page.
 
-The audit makes no API call, needs no key, and touches no network. It reports the cost triple
-(standing, fired, aux) as arithmetic on text, checks structure against
+The audit makes no API call and needs no key. Its one network use is the tokenizer: the first
+audit on a machine downloads the public `cl100k_base` vocabulary (about 1.7 MB) and caches it.
+With no network and no cache, the audit still runs and reports the three costs as `UNMEASURED`.
+It reports the cost triple (standing, fired, aux) as arithmetic on text, checks structure against
 [Anthropic's authoring spec](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices),
 and states what a paid run could measure today.
 
