@@ -770,6 +770,8 @@ def preflight_sized_run(
 
     design = design_from_record(record)
     _check_oracle_binding(record, oracle)
+    if evidence_db is not None:
+        _check_metric_version_registered(evidence_db, oracle)
 
     # #421: print prior measurements before the cost line so the launcher sees
     # the ceiling at zero cost. Printing is the check; refusal is not proposed.
@@ -851,6 +853,37 @@ def preflight_sized_run(
         n_pairs=design.n_pairs,
     )
     return record, design, config, worst_case
+
+
+def _check_metric_version_registered(evidence_db: Path, oracle: Oracle) -> None:
+    """Refuse, before spend, a run whose ingest an audited store would refuse.
+
+    A store that does not exist yet holds no audited version, so it passes. A
+    store that exists but cannot be read is refused: the check could not run,
+    and the cost of guessing wrong is a paid run that cannot be written.
+    """
+    from skill_harness.storage.migrations import open_evidence_readonly
+    from skill_harness.storage.repositories.evidence.metric_versions import (
+        UnauditedSuccessorError,
+        refuse_unaudited_successor,
+    )
+    from skill_harness.subject.ingest import ORACLE_METRIC_VERSION
+
+    if not evidence_db.exists():
+        return
+    try:
+        conn = open_evidence_readonly(evidence_db)
+    except Exception as exc:
+        raise PairedLaunchRefusal(
+            f"evidence store {evidence_db} could not be opened to check its registered "
+            f"metric versions: {exc}"
+        ) from exc
+    try:
+        refuse_unaudited_successor(conn, f"subject:{oracle}", ORACLE_METRIC_VERSION)
+    except UnauditedSuccessorError as exc:
+        raise PairedLaunchRefusal(str(exc)) from exc
+    finally:
+        conn.close()
 
 
 def _check_oracle_binding(record: RatRecord, oracle: Oracle) -> None:

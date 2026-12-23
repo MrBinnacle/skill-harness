@@ -1139,3 +1139,74 @@ class TestPilotLogsUnderThePatternOfRecord:
             assert corrected.undecided == 0, f"{log.name} undecided"
             naive = hazard_entry_counts(log, _NAIVE_HAZARD_ACTION)
             assert naive.entered == naive_entered, f"{log.name} naive entered"
+
+
+# ---------------------------------------------------------------------------
+# Upgrade trap: an audited store must register the new metric version first
+# ---------------------------------------------------------------------------
+
+
+def _store_with_metric_row(tmp_path: Path, *, version: str, audited: int) -> Path:
+    from skill_harness.storage.migrations import open_evidence
+
+    db = tmp_path / "evidence.db"
+    conn = open_evidence(db)
+    conn.execute(
+        "INSERT INTO metric_versions (metric_id, version, implementation_hash, tier, "
+        "audited, mechanical_validity_test_passed, registered_at) "
+        "VALUES ('subject:command_succeeds', ?, ?, 1, ?, 1, '2026-12-01T00:00:00.000Z')",
+        (version, "b" * 64, audited),
+    )
+    conn.commit()
+    conn.close()
+    return db
+
+
+def _preflight_with_store(tmp_path: Path, db: Path) -> None:
+    preflight_sized_run(
+        ratification_path=_rat_0001_with_pilot(tmp_path),
+        bare_model="claude-sonnet-5",
+        oracle="command_succeeds",
+        input_tokens_per_pair=REGISTERED_INPUT_TOKENS,
+        output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
+        evidence_db=db,
+    )
+
+
+class TestMetricVersionRegisteredBeforeSpend:
+    def test_audited_store_at_another_version_refuses_with_the_remedy(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv(ANTHROPIC_KEY_ENV, "sk-ant-test")
+        db = _store_with_metric_row(tmp_path, version="0.5.2", audited=1)
+
+        with pytest.raises(PairedLaunchRefusal) as exc:
+            _preflight_with_store(tmp_path, db)
+
+        message = str(exc.value)
+        assert "skill-harness audit-metric subject:command_succeeds" in message
+        assert f"--evidence-db {db}" in message
+
+    def test_unaudited_store_launches(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv(ANTHROPIC_KEY_ENV, "sk-ant-test")
+        _preflight_with_store(
+            tmp_path, _store_with_metric_row(tmp_path, version="0.5.2", audited=0)
+        )
+
+    def test_store_that_does_not_exist_yet_launches(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv(ANTHROPIC_KEY_ENV, "sk-ant-test")
+        _preflight_with_store(tmp_path, tmp_path / "absent.db")
+
+    def test_unreadable_store_refuses(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv(ANTHROPIC_KEY_ENV, "sk-ant-test")
+        db = tmp_path / "evidence.db"
+        db.write_bytes(b"not a sqlite database, long enough to fail the header check" * 4)
+
+        with pytest.raises(PairedLaunchRefusal, match="could not be"):
+            _preflight_with_store(tmp_path, db)

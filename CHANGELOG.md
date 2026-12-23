@@ -106,6 +106,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An audited store refuses a paired run or ingest under a metric version it has not
+  registered.** `metric_versions` is append-only. After an upgrade that moved the oracle
+  metric version, the first paired ingest registered the new version unaudited beside
+  the audited old one, and `audit-metric` then refused that version in that store for
+  good. Now the write is refused with nothing written, a Pi paired run is refused before
+  its first epoch, and `preflight_sized_run` refuses before spend when given the store.
+  Each refusal prints the command to run first:
+  `skill-harness audit-metric <metric> --attest "<text>" --execute --evidence-db <path>`.
+  A store that holds no audited version of the metric is unaffected and keeps
+  registering versions unaudited, so exploratory use works as before.
+- `open_db` closes its connection when a file that is not a database fails the first
+  pragma, instead of leaving the handle open.
 - **The paired lane keeps each sample's reported model and stop reason (#966).**
   `parse_eval_log` read neither from an Inspect log, so a truncated paired sample
   was stored like a finished one and the dated snapshot that answered was lost. New
