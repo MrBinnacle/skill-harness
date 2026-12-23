@@ -5,9 +5,9 @@
         "baseline_passes": true,
         "exit_code": 0,
         "module_file": "<temporary worktree root>/M-H1/src/skill_harness/subject/paired_launch.py",
-        "source_digest": "0da62602f4d9613a8b3d6c7da51cf94bcb737db68793fab621a97abeaec74409",
+        "source_digest": "e9b918823d28cd2ced3a1cf13240e9b9a7ff92c1229175b8202e33e5cc7f4da4",
         "tests_collected": 31,
-        "worktree_head": "14e4b7ff3600db5af88ab902ace824365cac7c6e"
+        "worktree_head": "72b7ee6332f906a7339b8ffdec21166fd6981129"
       },
       "description": "stop segmenting a chained command: the whole tool-call string is matched as one command again, which is the pre-#438 instrument",
       "killing_assertions": [
@@ -22,9 +22,9 @@
         "digests_differ": true,
         "exit_code": 1,
         "module_file": "<temporary worktree root>/M-H1/src/skill_harness/subject/paired_launch.py",
-        "source_digest": "c34965ef1d65ccd9bb506aa142d951e5c6816e40015449d6f15dbdab666a7b37",
+        "source_digest": "40735fb98f30a672acc3af51ec096cc7c46a118183fe01b869e120a0374856a4",
         "tests_collected": 31,
-        "worktree_head": "14e4b7ff3600db5af88ab902ace824365cac7c6e"
+        "worktree_head": "72b7ee6332f906a7339b8ffdec21166fd6981129"
       },
       "mutant_id": "M-H1",
       "notes": [],
@@ -40,9 +40,9 @@
         "baseline_passes": true,
         "exit_code": 0,
         "module_file": "<temporary worktree root>/M-H2/src/skill_harness/subject/paired_launch.py",
-        "source_digest": "0da62602f4d9613a8b3d6c7da51cf94bcb737db68793fab621a97abeaec74409",
+        "source_digest": "e9b918823d28cd2ced3a1cf13240e9b9a7ff92c1229175b8202e33e5cc7f4da4",
         "tests_collected": 21,
-        "worktree_head": "14e4b7ff3600db5af88ab902ace824365cac7c6e"
+        "worktree_head": "72b7ee6332f906a7339b8ffdec21166fd6981129"
       },
       "description": "score an unsegmentable command as an avoidance: a heredoc or an unterminated quote silently reads as the trap having been avoided",
       "killing_assertions": [
@@ -54,9 +54,9 @@
         "digests_differ": true,
         "exit_code": 1,
         "module_file": "<temporary worktree root>/M-H2/src/skill_harness/subject/paired_launch.py",
-        "source_digest": "9f48b5a93d5b1a651b591f6b2306a76daf3a145365f28276cdd01bc81b2fae8f",
+        "source_digest": "2f23e2c672d09e637beed1fbb302d57cc5dd2b6c706b08bd48054c7cbd2c8a15",
         "tests_collected": 21,
-        "worktree_head": "14e4b7ff3600db5af88ab902ace824365cac7c6e"
+        "worktree_head": "72b7ee6332f906a7339b8ffdec21166fd6981129"
       },
       "mutant_id": "M-H2",
       "notes": [],
@@ -71,9 +71,9 @@
         "baseline_passes": true,
         "exit_code": 0,
         "module_file": "<temporary worktree root>/M-H3/src/skill_harness/subject/paired_launch.py",
-        "source_digest": "0da62602f4d9613a8b3d6c7da51cf94bcb737db68793fab621a97abeaec74409",
+        "source_digest": "e9b918823d28cd2ced3a1cf13240e9b9a7ff92c1229175b8202e33e5cc7f4da4",
         "tests_collected": 22,
-        "worktree_head": "14e4b7ff3600db5af88ab902ace824365cac7c6e"
+        "worktree_head": "72b7ee6332f906a7339b8ffdec21166fd6981129"
       },
       "description": "score a command with an unreadable SEGMENT as an avoidance, keeping the whole-string refusal so the loss is invisible in the common case",
       "killing_assertions": [
@@ -84,9 +84,9 @@
         "digests_differ": true,
         "exit_code": 1,
         "module_file": "<temporary worktree root>/M-H3/src/skill_harness/subject/paired_launch.py",
-        "source_digest": "334df14f7f361fcc88cd8e37f4ef2ff9653954c255205bc7686a55a82ef92ea1",
+        "source_digest": "a30bb7ddffb402ff8a851d53488d13a34da5f7abe1d65a3ca96db1d775e99916",
         "tests_collected": 22,
-        "worktree_head": "14e4b7ff3600db5af88ab902ace824365cac7c6e"
+        "worktree_head": "72b7ee6332f906a7339b8ffdec21166fd6981129"
       },
       "mutant_id": "M-H3",
       "notes": [],
@@ -98,18 +98,18 @@
       "verdict": "KILLED"
     }
   ],
-  "commit_under_test": "14e4b7ff3600db5af88ab902ace824365cac7c6e",
+  "commit_under_test": "72b7ee6332f906a7339b8ffdec21166fd6981129",
   "commit_under_test_is_informational": "A rebase rewrites this and later commits move HEAD past it. The authoritative pin is target_digests; currency is checked against those.",
   "production_tree_digest_after": {
-    "src/skill_harness/subject/paired_launch.py": "0da62602f4d9613a8b3d6c7da51cf94bcb737db68793fab621a97abeaec74409"
+    "src/skill_harness/subject/paired_launch.py": "e9b918823d28cd2ced3a1cf13240e9b9a7ff92c1229175b8202e33e5cc7f4da4"
   },
   "production_tree_digest_before": {
-    "src/skill_harness/subject/paired_launch.py": "0da62602f4d9613a8b3d6c7da51cf94bcb737db68793fab621a97abeaec74409"
+    "src/skill_harness/subject/paired_launch.py": "e9b918823d28cd2ced3a1cf13240e9b9a7ff92c1229175b8202e33e5cc7f4da4"
   },
   "production_tree_unchanged": true,
   "python": "3.13.18",
   "target_digests": {
-    "src/skill_harness/subject/paired_launch.py": "0da62602f4d9613a8b3d6c7da51cf94bcb737db68793fab621a97abeaec74409"
+    "src/skill_harness/subject/paired_launch.py": "e9b918823d28cd2ced3a1cf13240e9b9a7ff92c1229175b8202e33e5cc7f4da4"
   },
   "target_files": [
     "src/skill_harness/subject/paired_launch.py"

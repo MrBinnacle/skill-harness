@@ -4,8 +4,8 @@
 **Generator:** `scripts/mutation_receipt.py --select 438`. **Machine-readable record:**
 `docs/assurance/hazard-entry-segmentation-mutation-receipt.json`.
 **Pinned by content, not by commit:** `src/skill_harness/subject/paired_launch.py` at
-`sha256:0da62602f4d9613a8b3d6c7da51cf94bcb737db68793fab621a97abeaec74409`.
-**Commit at generation:** `14e4b7f` - informational only. A rebase rewrites it and later commits
+`sha256:e9b918823d28cd2ced3a1cf13240e9b9a7ff92c1229175b8202e33e5cc7f4da4`.
+**Commit at generation:** `72b7ee6` - informational only. A rebase rewrites it and later commits
 move HEAD past it, so currency is checked against the digest above by
 `tests/test_mutation_receipt.py`. **Python:** 3.13.18.
 
@@ -73,3 +73,5 @@ Three properties can be lost silently, and each has a mutant here.
 - **Anything about repository state.** The instrument reads commands only. A strategy established
   by `git config pull.rebase` in a separate tool call is invisible to it, by construction and not
   by defect.
+
+**Regenerated 2026-12-23, again.** Only a docstring in `paired_launch.py` changed (the store check needs the store). The registered detectors killed each named mutant at `72b7ee6`; every clean baseline passed first.
