@@ -14,9 +14,11 @@
 
 # skill-harness
 
-`skill-harness` is a measurement instrument for controlled skill-vs-no-skill comparisons. It
-measures what a skill changes, what the skill costs, and whether the evidence is strong enough to
-justify a claim.
+**Is that agent skill worth carrying?**
+
+You wrote a skill. The agent seems to do better. But did it actually receive the skill, did its
+behavior change, and did that change improve the result? Skill Harness separates those questions
+from the cost of the instructions, then records what the comparison supports.
 
 It is for a person who writes or maintains agent skills and has to decide whether to ship one.
 
@@ -27,7 +29,12 @@ pip install skill-harness                              # Python 3.12 or later
 skill-harness skill audit path/to/your/SKILL.md
 ```
 
-Section 5 below explains what the audit reports and how to run a paid comparison.
+The audit checks a skill file without a model call or API key. The first token count needs its
+public tokenizer vocabulary. **Start here, not with a paid run.**
+
+The published package is v0.4.0. The fixes in [#970](https://github.com/MrBinnacle/skill-harness/pull/970)
+are on development main, not PyPI: a completely offline first run with no tokenizer cache can
+fail in v0.4.0. See [how to use it](#5-how-do-i-use-it) for the differences.
 
 One line carries the design:
 
@@ -51,14 +58,32 @@ The long account of how that question became this instrument is in
 
 ## 1. What problem does this solve?
 
-A skill costs context in every conversation, whether or not it fires, and that cost is arithmetic
-on text. The benefit is conditional and hard to establish.
+A listed skill costs context whether or not it fires. A skill body costs more when it is read;
+progressively disclosed files add further cost when opened. The benefit is conditional and hard
+to establish.
 
-Suppose you run a task with a skill and score 85, and without it you score 75. The naive conclusion
-is that the skill improved performance by 10 points. You have not established that. Maybe the skill
-was never delivered, or was delivered differently between runs. Maybe the environment changed, or
-the model changed, or the evaluator behaved differently, or one run was contaminated. Put the new
-tire on one car and the old tire on another and you learn nothing about the tire.
+### One experiment, three wrong conclusions
+
+In a September 2026 paired test of a skill intended to guard against a risky Git pull, both arms
+passed the task every time. The agents given the skill nevertheless performed a check the other
+agents never performed.
+
+| Observation | With the skill | Without it |
+| --- | --- | --- |
+| Skill listing reached the model | 32/32 | 0/32 |
+| Skill body loaded | 24/32 | 0/32 |
+| Passed the task outcome check | 32/32 | 32/32 |
+| Entered the hazard by running a bare git pull | 0/32 | 0/32 |
+| Ran the skill's preflight check (exploratory trace read) | 32/32 | 0/32 |
+
+- "The skill makes no difference." Not established: the observed behavior differed.
+- "The skill makes the agent safer." Not established: neither arm met the hazard.
+- "Keep it because the check ran." Not established: a changed process is not an improved outcome.
+
+The verdict is `CANT_TELL_YET` ([registered receipt](https://github.com/MrBinnacle/skill-harness/blob/main/docs/sers/receipts/gitpull-paired-n32-2026-09-03-sized.json)).
+The final row comes from a [later exploratory read](https://github.com/MrBinnacle/skill-harness/blob/main/docs/findings/process-read-first-reads-612.md)
+of the stored traces, not a pre-registered outcome. That is the distinction this instrument is
+built to preserve.
 
 The ratified question splits that in two:
 
@@ -120,7 +145,8 @@ compatibility is established and nothing more.
 **Zero production-skill KEEPs.** The one KEEP on record is a declared synthetic positive control,
 8 of 8 with the skill against 0 of 8 without: the instrument fires when an effect is present, and
 that says nothing about any real skill. A sized benefit run launches only on the first task whose
-no-skill screen returns a pass rate below 1, and the production screens ceiling at 1. Every verdict,
+no-skill screen returns a pass rate below 1, and the production screens ceiling at 1. A ceiling
+result tells us about that task and subject, not that the skill is useless. Every published verdict,
 with its receipt:
 [what the instrument has found](https://github.com/MrBinnacle/skill-harness/blob/main/docs/what-the-instrument-has-found.md).
 
@@ -170,12 +196,23 @@ deliberately poisoned receipts are rejected.
 Start with the zero-cost offline audit. Move to a ratified paid comparison only when the evidence
 path justifies it. The install and audit commands are at the top of this page.
 
-The audit makes no API call and needs no key. Its one network use is the tokenizer: the first
-audit on a machine downloads the public `cl100k_base` vocabulary (about 1.7 MB) and caches it.
-With no network and no cache, the audit still runs and reports the three costs as `UNMEASURED`.
-It reports the cost triple (standing, fired, aux) as arithmetic on text, checks structure against
-[Anthropic's authoring spec](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices),
-and states what a paid run could measure today.
+### Audit a skill without a model call
+
+The audit needs no API key. Its first token count downloads the public `cl100k_base` vocabulary
+(about 1.7 MB) and caches it. The published v0.4.0 can fail with a traceback if the cache is empty
+and network access fails. On development main, #970 fixes this: the audit reports cost as
+`UNMEASURED` rather than inventing a count.
+
+The audit checks structure against [Anthropic's authoring spec](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices)
+and separates three token estimates:
+
+- **Standing:** the listed name and description, carried even when the skill does not fire.
+- **Fired:** the skill body when it is loaded.
+- **Aux:** other documentation beside the card, when the runtime opens it.
+
+The estimates are text size with a measured calibration factor, not a dollar bill or a benefit
+score. A clean audit does not establish that the skill changes behavior. The [recorded audit](https://github.com/MrBinnacle/skill-harness/blob/main/docs/offline-audit-example.md)
+shows what an unresolved field looks like.
 
 Read the gaps it reports. Run on 2026-09-13 from a clean v0.3.0 install against the fixture
 `tests/fixtures/sers/declared-synthetic-positive-control/SKILL.md`, the audit printed
@@ -185,7 +222,19 @@ the per-turn tax. That whole run is in
 [docs/offline-audit-example.md](https://github.com/MrBinnacle/skill-harness/blob/main/docs/offline-audit-example.md).
 `--strict` exits 1 on warnings, for CI.
 
-A paid comparison:
+### Design a comparison before spending
+
+The text-only `run ablation` route cannot observe file edits, tool calls or their ordering; a skill
+claim about those needs an agentic subject. `run pi-paired` can compare tool-bearing Pi epochs and
+an outcome rule over the final filesystem. Its default mode checks the apparatus, not the
+scientific design or benefit. `run process-read` can count named process assertions on stored traces.
+
+**Operating envelope:** the paid paths have unresolved accounting and isolation limitations.
+`run pi-paired --execute` does not enforce a spend cap or ledger
+([#950](https://github.com/MrBinnacle/skill-harness/issues/950)); the 0.5.0 readiness issue
+[lists the open accounting work](https://github.com/MrBinnacle/skill-harness/issues/953).
+Do not treat a pre-spend pass as a budget guarantee. The following shows the text-only workflow
+and authorization inputs, not a recommendation to spend now.
 
 ```bash
 skill-harness skill init path/to/SKILL.md --call-model --execute   # paid model call: extract testable claims
@@ -196,16 +245,17 @@ skill-harness run ablation <skill_id> --execute \
 skill-harness run evaluate-skill <skill_id>           # aggregate to a verdict
 ```
 
-Set `ANTHROPIC_API_KEY` or `OPENROUTER_API_KEY`. Spending is a per-subcommand property.
+Only set `ANTHROPIC_API_KEY` or `OPENROUTER_API_KEY` when deliberately preparing an authorized
+model call. Spending is a per-subcommand property.
 
 | Command | Default behaviour | What changes it |
 | --- | --- | --- |
 | `skill init` | no model call, no writes: reports what it would send | `--call-model` consents to the paid extraction call (one request, repeated once if the reply's `clauses` field is malformed); `--execute` then persists the result, and creates `evidence.db` and `runtime.db` in the current directory before the API-key check |
-| `run ablation` | dry-run: no calls, no cost | `--execute` opts in to spending, under a per-run cap and a daily cap |
+| `run ablation` | dry-run: no calls, no cost | `--execute` opts in to spending; per-run and daily controls have unresolved accounting limits |
 | `run evaluate-skill` | aggregates stored evidence, makes no model call | `--dry-run` reports what it would aggregate, then stops |
 | `run evaluate-paired` | read-only: no writes and no API calls | nothing; it declares neither flag |
 | `run process-read` | read-only: counts named process assertions over stored `.eval` logs, by assigned arm | nothing; it declares neither flag and conditions no verdict |
-| `run pi-paired` | dry-run: the pre-spend gate only, no epoch | `--execute` runs the Full and Null epochs and writes the pair |
+| `run pi-paired` | dry-run: the pre-spend gate only, no epoch | `--execute` runs the Full and Null epochs and writes the pair; no enforced spend cap or ledger |
 
 `run ablation` and `run pi-paired` are the `run` subcommands that spend, each only with
 `--execute`. `skill init` calls a model only with `--call-model`, whether or not
@@ -232,7 +282,9 @@ model call.
 
 When the run config has no `container` object, the Pi epoch and the oracle run on your host, as
 your user, with your filesystem and your network. The pin records this as `local-host:no-container`.
-Measure a skill you did not write with a `container` object:
+Do not evaluate untrusted skills on a normal host. A `container` object can supply your own
+isolation boundary, but this is an untested configuration template, not a secure sandbox the
+harness enforces:
 
 ```json
 {
@@ -289,9 +341,10 @@ pre-registered trigger. Each retirement is made against its stated criterion.
 
 Status: v0.4.0 is the latest published release, on
 [PyPI](https://pypi.org/project/skill-harness/). The published package and the current development
-tree are distinct states. Not every older screen record is in the evidence store yet. Work is
-prioritised correctness first, then evidence integrity, runtime portability, measurement breadth
-and presentation.
+tree are distinct states. Development main includes the #970 first-use fixes that are not in
+0.4.0. The approved next version is 0.5.0, not yet released; see
+[release readiness](https://github.com/MrBinnacle/skill-harness/issues/953). Not every older
+screen record is in the evidence store yet.
 
 MIT licensed. Issues and PRs welcome:
 [CONTRIBUTING.md](https://github.com/MrBinnacle/skill-harness/blob/main/CONTRIBUTING.md).
