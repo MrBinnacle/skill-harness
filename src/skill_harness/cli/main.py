@@ -143,10 +143,23 @@ def skill() -> None:
 @skill.command("init")
 @click.argument("path", type=click.Path(exists=True, dir_okay=False, path_type=Path))
 @click.option(
+    "--call-model",
+    is_flag=True,
+    default=False,
+    help=(
+        "Consent to the paid clause-extraction model call (one request, repeated once "
+        "if the reply is malformed). Without it no call is made "
+        "and nothing is written; the command only reports what it would send."
+    ),
+)
+@click.option(
     "--execute",
     is_flag=True,
     default=False,
-    help="Persist extracted skill + clauses to evidence DB (default: dry-run, no writes).",
+    help=(
+        "Persist extracted skill + clauses to evidence DB (default: no writes). "
+        "Needs --call-model: there is nothing to persist without the extraction."
+    ),
 )
 @click.option(
     "--evidence-db",
@@ -174,6 +187,7 @@ def skill() -> None:
 )
 def skill_init(
     path: Path,
+    call_model: bool,
     execute: bool,
     evidence_db: Path,
     runtime_db: Path,
@@ -181,15 +195,35 @@ def skill_init(
 ) -> None:
     """Import a skill artifact and extract atomic clauses.
 
-    Calls the Anthropic API to extract behavioral clauses from PATH.
-    Without --execute, prints a dry-run summary and exits (no DB writes).
-    With --execute, persists skill + clauses to the evidence DB.
+    Extraction is a paid model call (one request, repeated once if the reply
+    is malformed), so it needs --call-model. Without that
+    flag the command reads PATH, makes no call, writes nothing, and reports
+    what it would send.
+
+    \b
+      skill init PATH                         no call, no writes
+      skill init PATH --call-model            extract and print; no DB writes
+      skill init PATH --call-model --execute  extract and persist
+
     Optional --out writes the full extraction JSONL for skill audit --extraction.
+    --execute and --out both need the extraction, so each is refused without
+    --call-model before any database is created.
     """
     from skill_harness.extractor.clause_evidence import (
         SameShaExtractionRowError,
         append_extraction_result,
     )
+
+    if not call_model:
+        needs = [flag for flag, given in (("--execute", execute), ("--out", out_path)) if given]
+        if needs:
+            raise click.UsageError(
+                f"{' and '.join(needs)} need{'s' if len(needs) == 1 else ''} the extracted "
+                "clauses, and extraction is a paid model call. Nothing was called or written. "
+                "Add --call-model to consent to the call."
+            )
+        _print_extraction_plan(path)
+        return
 
     try:
         if execute:
@@ -211,6 +245,32 @@ def skill_init(
         # traceback. Merged with ExtractionError (R-1, S55 hostile review): the two
         # clauses were byte-identical bodies.
         raise click.ClickException(str(exc)) from exc
+
+
+def _print_extraction_plan(path: Path) -> None:
+    """Report what ``skill init --call-model`` would send. No model call, no writes."""
+    from skill_harness.extractor.parser import parse_skill_file
+
+    try:
+        parsed = parse_skill_file(path)
+    except (ExtractionError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    _console().print(
+        f"\n[yellow]NO MODEL CALL MADE[/] — skill "
+        f"[bold]{_sanitize_clause_text(parsed.name, max_len=None)}[/] "
+        f"({parsed.source_sha256[:12]}…)"
+    )
+    _console().print(
+        f"  source: {parsed.source_path}", markup=False, highlight=False, soft_wrap=True
+    )
+    _console().print(f"  body:   {len(parsed.body)} characters would be sent")
+    _console().print(
+        "\nClause extraction is a paid model call (API key, spend): one request, "
+        "repeated once if the reply is malformed. Nothing was called and nothing was written."
+        "\n  --call-model             extract and print the clauses, no DB writes"
+        "\n  --call-model --execute   extract and persist to the evidence DB"
+        "\n[dim]  'skill audit <path>' is the offline check and never calls a model.[/]"
+    )
 
 
 def _print_refusal(stage: str, exc: Exception) -> None:
@@ -312,7 +372,7 @@ extraction output (skill init --out) and render via skill audit --extraction."""
     type=click.Path(path_type=Path),
     default=None,
     help=(
-        "JSONL from skill init --out; join on source_sha256 for clause evidence "
+        "JSONL from skill init --call-model --out; join on source_sha256 for clause evidence "
         "(zero-power; no DB)."
     ),
 )
@@ -1022,8 +1082,8 @@ def _cmd_dry_run(
             f"falsifying cases of {_sanitize_clause_text(skill_id, max_len=None)!r} are "
             "unknown. The schedule above applies to any skill; it does not say this one "
             "is testable."
-            "\n[dim]  Import with 'skill init <path>', which calls a model (API key, "
-            "spend). 'skill audit <path>' is the offline check.[/]"
+            "\n[dim]  Import with 'skill init <path> --call-model --execute', which calls a model "
+            "(API key, spend). 'skill audit <path>' is the offline check.[/]"
         )
         _console().print("\n[bold yellow]NO CALLS MADE — import the skill before --execute[/]")
         return
@@ -1985,7 +2045,7 @@ def run_evaluate_skill(
         except BootstrapError as exc:
             raise click.ClickException(
                 f"Evidence DB not found at {evidence_db}. "
-                "Run 'skill-harness skill init <path> --execute' first."
+                "Run 'skill-harness skill init <path> --call-model --execute' first."
             ) from exc
 
         try:
@@ -2180,7 +2240,7 @@ def diff_skill(
         except BootstrapError as exc:
             raise click.ClickException(
                 f"Evidence DB not found at {evidence_db}. "
-                "Run 'skill-harness skill init <path> --execute' first."
+                "Run 'skill-harness skill init <path> --call-model --execute' first."
             ) from exc
 
         try:

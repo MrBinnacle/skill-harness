@@ -47,7 +47,7 @@ none.
 
 Summary: 2 pass · 1 warn — UNMEASURED is a recorded state, not a failure.
 Clause evidence: UNMEASURED (no_extraction: clause evidence requires an extraction output; produce
-one with skill init --out <file>)
+one with skill init --call-model --out <file>)
 ```
 
 Read the two gaps, because they are the point. The parser could not read the description, so the

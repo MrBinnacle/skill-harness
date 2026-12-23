@@ -188,7 +188,7 @@ the per-turn tax. That whole run is in
 A paid comparison:
 
 ```bash
-skill-harness skill init path/to/SKILL.md --execute   # extract testable claims
+skill-harness skill init path/to/SKILL.md --call-model --execute   # paid model call: extract testable claims
 skill-harness run ablation <skill_id>                 # dry-run: no calls, no cost
 skill-harness run ablation <skill_id> --execute \
   --ratification docs/ratifications/RAT-NNNN-<skill-slug>.md \
@@ -200,14 +200,16 @@ Set `ANTHROPIC_API_KEY` or `OPENROUTER_API_KEY`. Spending is a per-subcommand pr
 
 | Command | Default behaviour | What changes it |
 | --- | --- | --- |
-| `skill init` | clause extraction is a model call in both modes | `--execute` persists the result, and creates `evidence.db` and `runtime.db` in the current directory before the API-key check |
+| `skill init` | no model call, no writes: reports what it would send | `--call-model` consents to the paid extraction call (one request, repeated once if the reply's `clauses` field is malformed); `--execute` then persists the result, and creates `evidence.db` and `runtime.db` in the current directory before the API-key check |
 | `run ablation` | dry-run: no calls, no cost | `--execute` opts in to spending, under a per-run cap and a daily cap |
 | `run evaluate-skill` | aggregates stored evidence, makes no model call | `--dry-run` reports what it would aggregate, then stops |
 | `run evaluate-paired` | read-only: no writes and no API calls | nothing; it declares neither flag |
 | `run process-read` | read-only: counts named process assertions over stored `.eval` logs, by assigned arm | nothing; it declares neither flag and conditions no verdict |
 | `run pi-paired` | dry-run: the pre-spend gate only, no epoch | `--execute` runs the Full and Null epochs and writes the pair |
 
-`run ablation` and `run pi-paired` are the subcommands that spend. `run ablation` and
+`run ablation` and `run pi-paired` are the `run` subcommands that spend, each only with
+`--execute`. `skill init` calls a model only with `--call-model`, whether or not
+`--execute` persists the result. `run ablation` and
 `run evaluate-skill` read those same two database paths; pass `--evidence-db` or `--runtime-db` to
 put them elsewhere. The three flags on `run ablation --execute` must match the scope fields of a
 record in

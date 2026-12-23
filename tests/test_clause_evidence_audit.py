@@ -136,7 +136,9 @@ def test_skill_init_out_writes_round_trippable_jsonl(mock_extract: Any, tmp_path
     mock_extract.return_value = _make_result(source_sha256=sha)
     out = tmp_path / "extraction.jsonl"
 
-    result = CliRunner().invoke(cli, ["skill", "init", str(skill), "--out", str(out)])
+    result = CliRunner().invoke(
+        cli, ["skill", "init", "--call-model", str(skill), "--out", str(out)]
+    )
     assert result.exit_code == 0, result.output
     lines = out.read_text(encoding="utf-8").splitlines()
     assert len(lines) == 1
@@ -162,6 +164,7 @@ def test_skill_init_out_works_with_execute(
         [
             "skill",
             "init",
+            "--call-model",
             "--execute",
             str(skill),
             "--out",
@@ -185,7 +188,9 @@ def test_skill_init_out_same_sha_refuses_exit_1(mock_extract: Any, tmp_path: Pat
     out = tmp_path / "dup.jsonl"
     append_extraction_result(out, _make_result(source_sha256=sha))
 
-    result = CliRunner().invoke(cli, ["skill", "init", str(skill), "--out", str(out)])
+    result = CliRunner().invoke(
+        cli, ["skill", "init", "--call-model", str(skill), "--out", str(out)]
+    )
     assert result.exit_code == 1
     assert "refusing to append" in result.output
     assert sha[:16] in result.output
@@ -204,7 +209,7 @@ def test_audit_without_extraction_adds_no_extraction_line(tmp_path: Path) -> Non
     assert result.exit_code == 0, result.output
     section = _clause_evidence_section(result.output)
     assert "Clause evidence: UNMEASURED (no_extraction:" in section
-    assert "skill init --out" in section
+    assert "skill init --call-model --out" in section
     assert section.count("Clause evidence:") == 1
 
 

@@ -174,7 +174,7 @@ def test_skill_init_does_not_interpret_markup_in_clause_text(
     runner = CliRunner()
 
     result = runner.invoke(
-        cli, ["skill", "init", str(_skill_file(tmp_path))], env={"COLUMNS": "200"}
+        cli, ["skill", "init", "--call-model", str(_skill_file(tmp_path))], env={"COLUMNS": "200"}
     )
 
     assert result.exit_code == 0, result.output
@@ -230,7 +230,7 @@ def test_skill_init_does_not_interpret_markup_in_skill_name(
     runner = CliRunner()
 
     result = runner.invoke(
-        cli, ["skill", "init", str(_skill_file(tmp_path))], env={"COLUMNS": "200"}
+        cli, ["skill", "init", "--call-model", str(_skill_file(tmp_path))], env={"COLUMNS": "200"}
     )
 
     assert result.exit_code == 0, result.output

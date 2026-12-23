@@ -75,11 +75,11 @@ SECTION_TITLE: Final[str] = "Clause evidence (zero-power) -- from extraction out
 
 REASON_NO_EXTRACTION: Final[str] = (
     "no_extraction: clause evidence requires an extraction output; "
-    "produce one with skill init --out <file>"
+    "produce one with skill init --call-model --out <file>"
 )
 REASON_NO_MATCHING: Final[str] = (
     "no_matching_extraction: source sha {sha16}... has no row in {path}; "
-    "if the skill was edited since extraction, re-run skill init --out"
+    "if the skill was edited since extraction, re-run skill init --call-model --out"
 )
 REASON_AMBIGUOUS: Final[str] = (
     "ambiguous_duplicate_rows: {n} rows match this sha; "

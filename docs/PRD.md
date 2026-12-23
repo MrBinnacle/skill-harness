@@ -906,6 +906,10 @@ A new production reference outside this list fails the hook; `tests/test_structu
 
 Import and extract clauses.
 
+Extraction is a paid model call (one request, repeated once if the reply's `clauses` field comes back malformed), made only with `--call-model`. `--execute` persists the
+result and is refused without `--call-model`. With neither flag the command makes no call and
+writes nothing (2026-12-23; before that the call was made in both modes).
+
 ---
 
 ## `skill clauses`

@@ -531,9 +531,19 @@ LIVE_ROWS: tuple[LiveRow, ...] = (
             # spending subcommands; the registered copy tracks it. The mutation
             # test in tests/test_drift_check.py mutates the shared substring
             # "subcommand that spends" and stays valid under this wording.
+            # Updated 2026-12-23 under the owner's 0.5.0 ruling: the sentence said
+            # these two were "the subcommands that spend" while `skill init` made a
+            # model call in both of its modes. The registered copy now scopes the
+            # claim to the `run` group and registers the `skill init` gate beside
+            # it, in the same change that added `--call-model` (the #43 same-PR
+            # rule). tests/test_drift_check.py mutates "subcommands that spend".
             RegisteredText(
                 "README.md",
-                "`run ablation` and `run pi-paired` are the subcommands that spend",
+                "`run ablation` and `run pi-paired` are the `run` subcommands that spend",
+            ),
+            RegisteredText(
+                "README.md",
+                "`skill init` calls a model only with `--call-model`",
             ),
             RegisteredText(
                 "docs/INVARIANTS.md",
