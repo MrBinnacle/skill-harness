@@ -9,11 +9,15 @@
 `src/skill_harness/subject/inspect_adapter.py` at
 `sha256:4d0ab4000c14b15d521cc089feb58a955e37b4f16e87105ad4b2fff8bd0722da`, and
 `src/skill_harness/subject/paired_launch.py` at
-`sha256:0c02014d3344a208c0d1b80a0fa01af16d78a0bd744f342a6dc479b2fe93c7aa`, and
+`sha256:e9b918823d28cd2ced3a1cf13240e9b9a7ff92c1229175b8202e33e5cc7f4da4`, and
 `src/skill_harness/subject/pi/runner.py` at
-`sha256:cdfc408c3bd5c6a906179a9e7916a8a0a6eaea86ed22a98853d8d32dba7819b7`.
-**Commit at generation:** `0d06b05` - informational only. Currency is checked against the
+`sha256:ad4a9cc0b005e3800cc0785784f8382dd016ad410670faae7a778610d4294e8f`.
+**Commit at generation:** `72b7ee6` - informational only. Currency is checked against the
 digests above by `tests/test_mutation_receipt.py`. **Python:** 3.13.18.
+
+**Regenerated 2026-12-23, second time.** The Pi driver and preflight each gained a check: an audited store that has not registered this build's metric version is refused before spend.
+The `paired_launch.py` and `pi/runner.py` digests moved; `ingest.py` did not. All ten mutants were
+killed again at `14e4b7f` and every clean baseline passed first.
 
 **Regenerated 2026-12-23 for #966.** Paired ingest now reads the model and stop reason each
 sample's output reported (oracle identity 0.5.3; the earlier `ingest.py` digest was
@@ -74,3 +78,5 @@ hazard field without the other, so no parsed record reaches preflight with only 
 - That CI runs the B1 producer test. CI installs `.[dev]` without the `[inspect]` extra, so
   `test_split_producer_ingests_both_scores` skips there. M-S3 was killed on a host with the extra.
 - Anything about the Gate-2 read on a split run. No test here runs `paired_gate2_read`.
+
+**Regenerated 2026-12-23, third time.** Only a docstring in `paired_launch.py` changed; `pi/runner.py` and `ingest.py` did not move. All ten mutants were killed again at `72b7ee6` and every clean baseline passed first.

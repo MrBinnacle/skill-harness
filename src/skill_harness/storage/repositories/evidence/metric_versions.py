@@ -20,6 +20,69 @@ from skill_harness.storage.models import MetricVersionWrite
 from skill_harness.storage.transaction import writer_transaction
 
 
+class UnauditedSuccessorError(RuntimeError):
+    """An unaudited metric version would be minted beside an audited one.
+
+    ``metric_versions`` is append-only, so an ``audited=0`` row at
+    ``(metric_id, version)`` can never be flipped: ``audit-metric`` refuses that
+    version in that store from then on. A store that already holds an audited
+    version of the metric therefore has to register the new version with
+    ``audit-metric`` BEFORE anything writes evidence under it.
+    """
+
+
+def _store_label(conn: sqlite3.Connection) -> str:
+    """The main database's file path in double quotes, or a placeholder if in memory.
+
+    The path goes into a command the operator pastes into a shell, so it is
+    quoted: a folder name with a space would otherwise split the argument.
+    Double quotes work in POSIX shells, PowerShell and cmd alike.
+    """
+    for _seq, name, file in conn.execute("PRAGMA database_list"):
+        if name == "main" and file:
+            escaped = str(file).replace('"', '\\"')
+            return f'"{escaped}"'
+    return '"<evidence.db>"'
+
+
+def refuse_unaudited_successor(conn: sqlite3.Connection, metric_id: str, version: str) -> None:
+    """Refuse when writing under ``version`` would mint an unaudited row in an audited store.
+
+    Read-only. Passes when ``(metric_id, version)`` is already registered, audited
+    or not, and when the store holds no audited version of ``metric_id`` at all:
+    a store that was never audited for this metric is exploratory use, and it
+    keeps minting ``audited=0`` rows as before.
+
+    :raises UnauditedSuccessorError: the store holds an audited row for
+        ``metric_id`` at another version and none at ``version``.
+    """
+    if get_metric_version(conn, metric_id, version) is not None:
+        return
+    audited = [
+        row[0]
+        for row in conn.execute(
+            "SELECT version FROM metric_versions "
+            "WHERE metric_id = ? AND version != ? AND audited = 1 "
+            "ORDER BY registered_at, version",
+            (metric_id, version),
+        )
+    ]
+    if not audited:
+        return
+    raise UnauditedSuccessorError(
+        f"this store holds an audited {metric_id!r} at version "
+        f"{', '.join(audited)} and none at {version!r}, the version this build writes. "
+        f"Writing now would register {version!r} unaudited, and metric_versions is "
+        f"append-only: audit-metric would then refuse {version!r} in this store for good. "
+        f"Nothing was written. Register the new version first, then run this again "
+        f"(one line; the store path is absolute, so it works from any folder):\n"
+        f'  skill-harness audit-metric {metric_id} --attest "<why you accept this build>" '
+        f"--execute --evidence-db {_store_label(conn)}\n"
+        f"For a deliberately unaudited exploratory run, use a store that holds no "
+        f"audited version of this metric."
+    )
+
+
 class MetricAuditPlan(NamedTuple):
     """What the audit-metric act would do against this store (read-only plan).
 
@@ -194,7 +257,16 @@ def register_audited_metric(conn: sqlite3.Connection, metric_id: str) -> dict[st
 
 
 def insert_metric_version(conn: sqlite3.Connection, mv: MetricVersionWrite) -> None:
-    """Insert a new metric_version row."""
+    """Insert a new metric_version row.
+
+    An ``audited=0`` row is refused when the store already holds an audited
+    version of the same metric (:func:`refuse_unaudited_successor`). The check
+    sits here so that it covers every writer, inside the writer's transaction.
+
+    :raises UnauditedSuccessorError: see :func:`refuse_unaudited_successor`.
+    """
+    if mv.audited == 0:
+        refuse_unaudited_successor(conn, mv.metric_id, mv.version)
     conn.execute(
         """
         INSERT INTO metric_versions (

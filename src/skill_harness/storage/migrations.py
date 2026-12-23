@@ -577,10 +577,16 @@ def open_db(path: str | Path, *, _uri: bool = False) -> sqlite3.Connection:
     read-only helper reuse the pragma/FK discipline of this function.
     """
     conn = sqlite3.connect(str(path), isolation_level=None, uri=_uri)  # autocommit
-    conn.execute("PRAGMA journal_mode = WAL")
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.execute("PRAGMA synchronous = FULL")
-    conn.execute("PRAGMA busy_timeout = 5000")
+    try:
+        conn.execute("PRAGMA journal_mode = WAL")
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("PRAGMA synchronous = FULL")
+        conn.execute("PRAGMA busy_timeout = 5000")
+    except BaseException:
+        # A file that is not a database fails on the first pragma; the handle
+        # is ours until it is returned, so it is closed here.
+        conn.close()
+        raise
     return conn
 
 

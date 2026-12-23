@@ -4,10 +4,13 @@
 **Generator:** `scripts/mutation_receipt.py --select 438`. **Machine-readable record:**
 `docs/assurance/hazard-entry-segmentation-mutation-receipt.json`.
 **Pinned by content, not by commit:** `src/skill_harness/subject/paired_launch.py` at
-`sha256:0c02014d3344a208c0d1b80a0fa01af16d78a0bd744f342a6dc479b2fe93c7aa`.
-**Commit at generation:** `f724711` - informational only. A rebase rewrites it and later commits
+`sha256:e9b918823d28cd2ced3a1cf13240e9b9a7ff92c1229175b8202e33e5cc7f4da4`.
+**Commit at generation:** `72b7ee6` - informational only. A rebase rewrites it and later commits
 move HEAD past it, so currency is checked against the digest above by
-`tests/test_mutation_receipt.py`. **Python:** 3.13.17.
+`tests/test_mutation_receipt.py`. **Python:** 3.13.18.
+
+**Regenerated 2026-12-23.** Preflight gained a check: an audited store that has not registered this build's metric version is refused before spend. The registered detectors still
+killed each named mutant against the source at `14e4b7f`. Every clean baseline passed first.
 
 **Regenerated 2026-12-15 for #611 and #944.** Preflight gained the oracle binding. The registered detectors still
 killed each named mutant against the source at `f724711`. Every clean baseline passed first.
@@ -70,3 +73,5 @@ Three properties can be lost silently, and each has a mutant here.
 - **Anything about repository state.** The instrument reads commands only. A strategy established
   by `git config pull.rebase` in a separate tool call is invisible to it, by construction and not
   by defect.
+
+**Regenerated 2026-12-23, again.** Only a docstring in `paired_launch.py` changed (the store check needs the store). The registered detectors killed each named mutant at `72b7ee6`; every clean baseline passed first.

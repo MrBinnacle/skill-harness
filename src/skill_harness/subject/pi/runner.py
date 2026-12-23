@@ -53,8 +53,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
+from skill_harness.storage.repositories.evidence.metric_versions import (
+    UnauditedSuccessorError,
+    refuse_unaudited_successor,
+)
 from skill_harness.subject.ingest import (
     _SPLIT_SCORERS,
+    ORACLE_METRIC_VERSION,
     IngestResult,
     ParsedSample,
     write_paired_evidence,
@@ -85,6 +90,7 @@ __all__ = [
     "PreSpendValidation",
     "RuntimeVersionMismatchError",
     "SplitOracleUnsupportedError",
+    "UnregisteredMetricVersionError",
     "run_paired_evaluation",
     "spec_from_config",
     "validate_pre_spend",
@@ -102,6 +108,10 @@ class PiPairedRunError(Exception):
 
 class RuntimeVersionMismatchError(PiPairedRunError):
     """The live Pi runtime is not the declared one. Refuses before spend."""
+
+
+class UnregisteredMetricVersionError(PiPairedRunError):
+    """The evidence store is audited at another metric version. Refuses before spend."""
 
 
 class SplitOracleUnsupportedError(PiPairedRunError):
@@ -386,6 +396,12 @@ def run_paired_evaluation(spec: PairedRunSpec, conn: sqlite3.Connection) -> Inge
         exists.
     """
     validated = validate_pre_spend(spec)
+    # Before the first epoch: an audited store that has not registered this
+    # build's metric version would refuse the write after the money is spent.
+    try:
+        refuse_unaudited_successor(conn, f"subject:{spec.scorer_name}", ORACLE_METRIC_VERSION)
+    except UnauditedSuccessorError as exc:
+        raise UnregisteredMetricVersionError(str(exc)) from exc
 
     full_samples: list[ParsedSample] = []
     null_samples: list[ParsedSample] = []

@@ -994,6 +994,8 @@ Both paths: `admissibility_state = 'admissible'` AND `oracle_source = 'mechanica
 
 **Requires** a non-empty `--attest "<text>"` operator attestation (echoed in output, not stored — attester identity lives in the commit trail).
 
+**Before ingest (2026-12-23):** a store that holds an audited version of a metric and none at the version the build writes refuses the paired write, and the Pi lane and `preflight_sized_run` (given the store) refuse before the first epoch, each printing the `audit-metric` command to run. A store with no audited version of the metric is exploratory and is not refused.
+
 **Refuses (exit 1):** metric not in `PAIRED_FREEZE_BINARY_METRIC_IDS`; an existing unaudited row at the same `(metric_id, version)` (append-only — recovery is audit-metric against a fresh store, then re-ingest); an existing audited row whose hash no longer matches the live module (implementation drift).
 
 **Idempotent:** re-run after success exits 0 with `"already audited"` only when the existing audited row's hash matches the live module.
