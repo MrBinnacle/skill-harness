@@ -342,7 +342,7 @@ def load_adjudication_records(
     if not target.is_file():
         return {}
     records: dict[tuple[str, str], AdjudicationRecord] = {}
-    for lineno, line in enumerate(target.read_text(encoding="utf-8").splitlines(), start=1):
+    for lineno, line in enumerate(target.read_text(encoding="utf-8").split("\n"), start=1):
         if not line.strip():
             continue
         raw = json.loads(line)

@@ -372,7 +372,7 @@ def _parse_skill_row(row: Mapping[str, Any]) -> _SkillRow:
 def _load_jsonl(path: Path) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     text = path.read_text(encoding="utf-8")
-    for line_no, line in enumerate(text.splitlines(), start=1):
+    for line_no, line in enumerate(text.split("\n"), start=1):
         stripped = line.strip()
         if not stripped:
             continue

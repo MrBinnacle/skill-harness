@@ -101,6 +101,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Three more JSONL readers split records on LF only** (#960). The corpus
+  census loader, the coverage report's clause reader and the vacuity
+  adjudication loader split file text with `str.splitlines()`, which also
+  breaks on U+0085, U+2028 and U+2029. JSON allows those unescaped inside a
+  string, so each reader refused a valid file that held one. They now split on
+  `\n` as the five readers fixed in #958 do. Blank lines, CRLF files and the
+  line numbers in refusals are unchanged. No tracked JSONL file contains any of
+  the three characters.
+
 - **Four first-use defects reported against the published 0.4.0 package (2026-12-22).**
   A reader installed 0.4.0 into a fresh Python 3.12 environment and audited a
   third-party skill. Each defect reproduced on `main` and now has a test that

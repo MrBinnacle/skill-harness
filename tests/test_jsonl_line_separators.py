@@ -26,6 +26,9 @@ from typing import Any
 import pytest
 
 from skill_harness.extractor.clause_evidence import _scan_jsonl
+from skill_harness.extractor.corpus_census import _load_jsonl as _census_load_jsonl
+from skill_harness.extractor.corpus_coverage import _skill_clauses_by_slug
+from skill_harness.extractor.vacuity_policy import _ADJUDICATED_KINDS, load_adjudication_records
 from skill_harness.oracles.calibration.jsonl_parser import parse_pair_set
 from skill_harness.sitegen import _JoinRow, _read_join_rows
 from skill_harness.subject.pi import CaptureIncompleteError
@@ -204,3 +207,113 @@ def test_calibration_pair_set_still_refuses_a_malformed_row_at_its_line(tmp_path
 
     with pytest.raises(ValueError, match=r"^line 3: invalid JSON"):
         parse_pair_set(path)
+
+
+# ---------------------------------------------------------------------------
+# extractor/corpus_census.py: census input rows (strict) -- #960
+# ---------------------------------------------------------------------------
+
+
+@SEPARATORS
+def test_census_loader_keeps_a_record_holding_a_separator(tmp_path: Path, codepoint: str) -> None:
+    row = {"slug": "s", "ok": True, "note": f"a{codepoint}b"}
+    path = _write(tmp_path / "census.jsonl", _raw(row) + "\n")
+
+    assert _census_load_jsonl(path) == [row]
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"], ids=["LF", "CRLF"])
+def test_census_loader_controls_unchanged(tmp_path: Path, newline: str) -> None:
+    rows = [{"slug": "a"}, {"slug": "b", "note": "\u2028 escaped"}]
+    body = newline.join([json.dumps(rows[0]), "", json.dumps(rows[1])])
+    path = _write(tmp_path / "census.jsonl", body)  # no final newline
+
+    assert _census_load_jsonl(path) == rows
+
+
+def test_census_loader_still_refuses_a_malformed_row_at_its_line(tmp_path: Path) -> None:
+    body = "\n".join([json.dumps({"slug": "a"}), "", "{not json"]) + "\n"
+    path = _write(tmp_path / "census.jsonl", body)
+
+    with pytest.raises(ValueError, match=r"line 3: invalid JSON"):
+        _census_load_jsonl(path)
+
+
+# ---------------------------------------------------------------------------
+# extractor/corpus_coverage.py: clauses by slug (strict, json.loads raises) -- #960
+# ---------------------------------------------------------------------------
+
+
+@SEPARATORS
+def test_coverage_reader_keeps_a_record_holding_a_separator(tmp_path: Path, codepoint: str) -> None:
+    clause = {"case": "c1", "text": f"must{codepoint}not split"}
+    row = {"slug": "s", "ok": True, "clauses": [clause]}
+    path = _write(tmp_path / "extract.jsonl", _raw(row) + "\n")
+
+    assert _skill_clauses_by_slug(path) == {"s": [clause]}
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"], ids=["LF", "CRLF"])
+def test_coverage_reader_controls_unchanged(tmp_path: Path, newline: str) -> None:
+    rows = [
+        {"record_type": "header", "extractor_model": "m"},
+        {"slug": "a", "ok": True, "clauses": [{"text": "\u2029 escaped"}]},
+        {"slug": "b", "ok": False, "clauses": [{"text": "x"}]},
+    ]
+    body = newline.join([json.dumps(rows[0]), "", json.dumps(rows[1]), json.dumps(rows[2])])
+    path = _write(tmp_path / "extract.jsonl", body)  # no final newline
+
+    assert _skill_clauses_by_slug(path) == {"a": [{"text": "\u2029 escaped"}]}
+
+
+def test_coverage_reader_still_refuses_a_malformed_row(tmp_path: Path) -> None:
+    body = "\n".join([json.dumps({"slug": "a", "clauses": []}), "{not json"]) + "\n"
+    path = _write(tmp_path / "extract.jsonl", body)
+
+    with pytest.raises(json.JSONDecodeError):
+        _skill_clauses_by_slug(path)
+
+
+# ---------------------------------------------------------------------------
+# extractor/vacuity_policy.py: adjudication records (strict, path:lineno) -- #960
+# ---------------------------------------------------------------------------
+
+
+def _adjudication(ctx: str = "b" * 64, receipt: str = "docs/receipt.md") -> dict[str, Any]:
+    return {
+        "source_sha256": SHA,
+        "clause_context_sha256": ctx,
+        "adjudicated_vacuity_kind": sorted(_ADJUDICATED_KINDS)[0],
+        "adjudication_receipt": receipt,
+    }
+
+
+@SEPARATORS
+def test_adjudication_loader_keeps_a_record_holding_a_separator(
+    tmp_path: Path, codepoint: str
+) -> None:
+    record = _adjudication(receipt=f"docs/a{codepoint}b.md")
+    path = _write(tmp_path / "adj.jsonl", _raw(record) + "\n")
+
+    loaded = load_adjudication_records(path)
+
+    assert [r.adjudication_receipt for r in loaded.values()] == [record["adjudication_receipt"]]
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"], ids=["LF", "CRLF"])
+def test_adjudication_loader_controls_unchanged(tmp_path: Path, newline: str) -> None:
+    records = [_adjudication(), _adjudication(ctx="c" * 64, receipt="docs/\u0085.md")]
+    body = newline.join([json.dumps(records[0]), "", json.dumps(records[1])])
+    path = _write(tmp_path / "adj.jsonl", body)  # no final newline
+
+    assert sorted(load_adjudication_records(path)) == [(SHA, "b" * 64), (SHA, "c" * 64)]
+
+
+def test_adjudication_loader_still_refuses_a_bad_row_at_its_line(tmp_path: Path) -> None:
+    bad = _adjudication(ctx="c" * 64)
+    bad["adjudicated_vacuity_kind"] = "not-a-kind"
+    body = "\n".join([json.dumps(_adjudication()), "", json.dumps(bad)]) + "\n"
+    path = _write(tmp_path / "adj.jsonl", body)
+
+    with pytest.raises(ValueError, match=r":3: adjudicated_vacuity_kind invalid"):
+        load_adjudication_records(path)
