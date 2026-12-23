@@ -276,6 +276,11 @@ class ParsedSample(BaseModel):
     #: score when present; for ``pass_fail`` runs it holds the conjunction.
     score_value_invariant: Annotated[float, Field(allow_inf_nan=False)] | None = None
     score_value_completion: Annotated[float, Field(allow_inf_nan=False)] | None = None
+    #: #966: the model identifier and stop reason the log's final output reported
+    #: for this sample, unchanged. None when the log carried none. They are the
+    #: provider's report as the log relays it, not proof of which model answered.
+    served_model: str | None = None
+    stop_reason: str | None = None
 
 
 class ParsedEvalLog(BaseModel):
@@ -465,6 +470,17 @@ def clopper_pearson(
     return low, high
 
 
+def _output_facts(output: object) -> tuple[str | None, str | None]:
+    """Return ``(served_model, stop_reason)`` as a sample's output reported them.
+
+    Values pass through unchanged; an absent or empty one is None. Inspect writes
+    "unknown" for a stop reason it could not classify, and that word is kept.
+    """
+    model = getattr(output, "model", None)
+    stop_reason = getattr(output, "stop_reason", None)
+    return (str(model) if model else None, str(stop_reason) if stop_reason else None)
+
+
 def parse_eval_log(path: Path, *, skill_description: str = "") -> ParsedEvalLog:
     """Parse one Inspect ``.eval`` log into the write-relevant projection.
 
@@ -514,6 +530,7 @@ def parse_eval_log(path: Path, *, skill_description: str = "") -> ParsedEvalLog:
         pin = metadata.get("harness_pin")
         usage = _sum_usage(getattr(s, "model_usage", None) or {})
         completion = getattr(s.output, "completion", "") or ""
+        served_model, stop_reason = _output_facts(s.output)
         skill_name = str(metadata.get("skill", ""))
         samples.append(
             ParsedSample(
@@ -544,6 +561,8 @@ def parse_eval_log(path: Path, *, skill_description: str = "") -> ParsedEvalLog:
                 cache_creation_input_tokens=usage.cache_write,
                 output_tokens=usage.output_tokens,
                 usd=usage.usd,
+                served_model=served_model,
+                stop_reason=stop_reason,
             )
         )
     return ParsedEvalLog(
@@ -849,6 +868,11 @@ def write_paired_evidence(
                         usd=parsed.usd,
                         harness_pin_json=parsed.harness_pin_json,
                         harness_pin_fingerprint=parsed.harness_pin_fingerprint,
+                        # #966: facts only. This lane applies no admission rule,
+                        # so `admission` stays NULL and scoring is unchanged.
+                        requested_model=parsed.subject_model,
+                        served_model=parsed.served_model,
+                        stop_reason=parsed.stop_reason,
                     ),
                 )
                 sample_ids.append(sample_id)
