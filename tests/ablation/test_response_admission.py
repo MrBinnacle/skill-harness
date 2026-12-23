@@ -10,7 +10,9 @@ import pytest
 from skill_harness.ablation import runner as runner_module
 from skill_harness.ablation.arms import ArmSpec
 from skill_harness.ablation.subject import (
+    OpenAISubjectClient,
     SubjectClient,
+    SubjectResponse,
     SubjectResponseRefusedError,
     served_as_requested,
 )
@@ -415,3 +417,87 @@ def test_the_schema_refuses_an_admission_it_does_not_define(tmp_path: Any, table
         assert "admission IN ('admitted', 'refused')" in sql
     finally:
         conn.close()
+
+
+def test_a_refused_row_of_another_run_does_not_end_this_run(store: _ServingStore) -> None:
+    with _dies(runner_module, "insert_cost_ledger_entry", nth=2):
+        _crashed(store.fresh())
+    run_id = store.run_id()
+    conn = open_evidence(store.evidence)
+    try:
+        conn.execute(
+            "INSERT INTO runs (run_id, skill_id, run_kind, config_json, started_at) "
+            "SELECT 'other-run', skill_id, run_kind, config_json, started_at FROM runs"
+        )
+        conn.execute(
+            "INSERT INTO samples (sample_id, run_id, clause_id, condition, subject_model, "
+            "output_text, output_sha256, sampled_at, sample_index, admission) "
+            "SELECT 'other-sample', 'other-run', clause_id, condition, subject_model, "
+            "output_text, output_sha256, sampled_at, sample_index, 'refused' "
+            "FROM samples LIMIT 1"
+        )
+    finally:
+        conn.close()
+
+    result = store.resume(run_id)
+
+    assert result.exit_code in (0, 2), result.output
+    assert store.progress(run_id) == ("completed", None)
+
+
+@pytest.mark.parametrize(
+    ("reported", "raw", "normalised"),
+    [("end_turn", "end_turn", "end_turn"), (None, None, "unknown"), ("", None, "unknown")],
+)
+def test_the_anthropic_client_keeps_the_stop_reason_as_reported(
+    store: _ServingStore, reported: str | None, raw: str | None, normalised: str
+) -> None:
+    store.every_call = {"stop_reason": reported}
+
+    response = store.make_client(_ARM_MODEL).call(system_blocks=[], user_message="task")
+
+    assert (response.raw_stop_reason, response.stop_reason) == (raw, normalised)
+    assert response.reported_stop_reason == raw
+
+
+@pytest.mark.parametrize(
+    ("reported", "raw", "normalised"),
+    [("length", "length", "length"), (None, None, "unknown"), ("", None, "unknown")],
+)
+def test_the_openai_client_keeps_the_stop_reason_as_reported(
+    reported: str | None, raw: str | None, normalised: str
+) -> None:
+    sdk = MagicMock()
+    completion = MagicMock()
+    completion.choices = [MagicMock(finish_reason=reported)]
+    completion.choices[0].message.content = "text"
+    completion.model = "gpt-5.5"
+    completion.usage.prompt_tokens = 10
+    completion.usage.completion_tokens = 5
+    completion.usage.prompt_tokens_details.cached_tokens = 0
+    completion.usage.cost = None
+    sdk.chat.completions.create.return_value = completion
+
+    response = OpenAISubjectClient(client=sdk, model="gpt-5.5").call(
+        system_blocks=[], user_message="task"
+    )
+
+    assert (response.raw_stop_reason, response.stop_reason) == (raw, normalised)
+    assert response.reported_stop_reason == raw
+
+
+def test_a_response_built_without_the_raw_value_reads_unknown_as_none_reported() -> None:
+    def response(stop_reason: str) -> SubjectResponse:
+        return SubjectResponse(
+            output_text="",
+            input_tokens=0,
+            cache_read_input_tokens=0,
+            cache_creation_input_tokens=0,
+            output_tokens=0,
+            usd=0.0,
+            model="m",
+            stop_reason=stop_reason,
+        )
+
+    assert response("unknown").reported_stop_reason is None
+    assert response("stop").reported_stop_reason == "stop"
