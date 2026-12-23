@@ -480,7 +480,12 @@ def _output_facts(output: object) -> tuple[str | None, str | None]:
     "unknown" for a stop reason it could not classify, and that word is kept.
     """
     model = getattr(output, "model", None)
-    stop_reason = getattr(output, "stop_reason", None)
+    try:
+        stop_reason = getattr(output, "stop_reason", None)
+    except IndexError:
+        # Inspect's ModelOutput.stop_reason reads choices[0]; an output with no
+        # choices reported no stop reason.
+        stop_reason = None
     return (str(model) if model else None, str(stop_reason) if stop_reason else None)
 
 

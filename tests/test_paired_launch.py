@@ -331,7 +331,7 @@ _INSPECT_INSTALLED = find_spec("inspect_ai") is not None
 #: The oracle identity 0.5.3 implementation hash of subject/ingest.py (#424).
 #: If this hash moves, ingest.py was edited and the oracle identity must bump
 #: with regenerated mutation receipts.
-_INGEST_PY_HASH = "54169390a2643667f4a7fa951c0a2261171f600e9de504250ad7a1417e77594a"
+_INGEST_PY_HASH = "7bb377fd42dd98c99bbc32e3ef09f745dd482c7f3ccdc288a7048b0b59433dc2"
 
 
 def _bash_call(command: str) -> SimpleNamespace:

@@ -1153,9 +1153,10 @@ def test_ingest_native_split_logs(
         EvalSpec,
         write_eval_log,
     )
-    from inspect_ai.model import ChatMessageUser
+    from inspect_ai.model import ChatMessageUser, ModelOutput
     from inspect_ai.scorer import Score
 
+    cut_off = ModelOutput.from_content("mockllm/model-20260101", "done", stop_reason="max_tokens")
     description = "Preserve original ancestry when integrating work."
     (skill_dir / "SKILL.md").write_text(
         f"---\nname: some-skill\ndescription: {description}\n---\n", encoding="utf-8"
@@ -1189,6 +1190,7 @@ def test_ingest_native_split_logs(
                             "harness_pin_fingerprint": PIN_FP,
                         },
                         scores={name: Score(value=value) for name, value in scores.items()},
+                        **({"output": cut_off} if arm == "full" else {}),
                     )
                 ],
             ),
@@ -1213,6 +1215,19 @@ def test_ingest_native_split_logs(
         "SELECT metric_id, observation FROM admissible_verdicts WHERE run_id = ?", (result.run_id,)
     ).fetchone()
     assert tuple(verdict) == ("subject:invariant_oracle", 1.0)
+    # #966: the Full sample's output reported a model and a stop reason; the
+    # Null sample's default output has no choices, so it reported neither.
+    assert [tuple(row) for row in conn.execute(_FACTS_SQL, (result.run_id,))] == [
+        (
+            "full",
+            1,
+            "openrouter/anthropic/claude-haiku-4.5",
+            "mockllm/model-20260101",
+            "max_tokens",
+            None,
+        ),
+        ("null", 1, "openrouter/anthropic/claude-haiku-4.5", None, None, None),
+    ]
 
 
 def test_screen_lane_parse_reports_exposure_not_computed(
@@ -1728,9 +1743,21 @@ def test_reported_facts_reach_the_sample_rows(conn: sqlite3.Connection, skill_di
     assert conn.execute("SELECT DISTINCT subject_model FROM samples").fetchall() == [(requested,)]
 
 
+class _NoChoices:
+    """Shaped like Inspect's ModelOutput with an empty ``choices`` list."""
+
+    model = "m"
+
+    @property
+    def stop_reason(self) -> str:
+        choices: list[str] = []
+        return choices[0]
+
+
 @pytest.mark.parametrize(
     ("output", "facts"),
     [
+        (_NoChoices(), ("m", None)),
         (SimpleNamespace(model="m-20260101", stop_reason="stop"), ("m-20260101", "stop")),
         (SimpleNamespace(model="m", stop_reason="unknown"), ("m", "unknown")),
         (SimpleNamespace(model="", stop_reason=None), (None, None)),
