@@ -5,15 +5,20 @@
 `docs/assurance/split-oracle-executability-mutation-receipt.json`.
 **Pinned by content, not by commit:**
 `src/skill_harness/subject/ingest.py` at
-`sha256:35fac8eb666d4e69808274bc5524069daaafac52a1d66a26f712677e84d6ae04`,
+`sha256:7bb377fd42dd98c99bbc32e3ef09f745dd482c7f3ccdc288a7048b0b59433dc2`,
 `src/skill_harness/subject/inspect_adapter.py` at
 `sha256:4d0ab4000c14b15d521cc089feb58a955e37b4f16e87105ad4b2fff8bd0722da`, and
 `src/skill_harness/subject/paired_launch.py` at
 `sha256:0c02014d3344a208c0d1b80a0fa01af16d78a0bd744f342a6dc479b2fe93c7aa`, and
 `src/skill_harness/subject/pi/runner.py` at
 `sha256:cdfc408c3bd5c6a906179a9e7916a8a0a6eaea86ed22a98853d8d32dba7819b7`.
-**Commit at generation:** `a642112` - informational only. Currency is checked against the
-digests above by `tests/test_mutation_receipt.py`. **Python:** 3.13.17.
+**Commit at generation:** `0d06b05` - informational only. Currency is checked against the
+digests above by `tests/test_mutation_receipt.py`. **Python:** 3.13.18.
+
+**Regenerated 2026-12-23 for #966.** Paired ingest now reads the model and stop reason each
+sample's output reported (oracle identity 0.5.3; the earlier `ingest.py` digest was
+`sha256:35fac8eb666d4e69808274bc5524069daaafac52a1d66a26f712677e84d6ae04`). All ten mutants were
+killed again and every clean baseline passed first.
 
 Each case runs in its own git worktree at a fixed commit, with `PYTHONPATH` pinned to that
 worktree's sources. Per case the generator asserts that the clean baseline passes first with a

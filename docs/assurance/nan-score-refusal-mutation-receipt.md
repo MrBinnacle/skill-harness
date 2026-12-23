@@ -5,10 +5,13 @@
 **Generator:** `scripts/mutation_receipt.py`. **Machine-readable record:**
 `docs/assurance/nan-score-refusal-mutation-receipt.json`.
 **Pinned by content, not by commit:** `src/skill_harness/subject/ingest.py` at
-`sha256:35fac8eb666d4e69808274bc5524069daaafac52a1d66a26f712677e84d6ae04`.
-**Commit at generation:** `f724711` — informational only. A rebase rewrites it and later
+`sha256:7bb377fd42dd98c99bbc32e3ef09f745dd482c7f3ccdc288a7048b0b59433dc2`.
+**Commit at generation:** `0d06b05` — informational only. A rebase rewrites it and later
 commits move HEAD past it, so currency is checked against the digest above by
-`tests/test_mutation_receipt.py`. **Python:** 3.13.17.
+`tests/test_mutation_receipt.py`. **Python:** 3.13.18.
+
+**Regenerated 2026-12-23 for #966.** Paired ingest now reads the model and stop reason each sample's output reported (oracle identity 0.5.3; the earlier digest was `sha256:35fac8eb666d4e69808274bc5524069daaafac52a1d66a26f712677e84d6ae04`). The registered detectors still
+killed each named mutant against the source at `0d06b05`. Every clean baseline passed first.
 
 **Regenerated 2026-12-15 for #611 and #944.** The ingest write path gained the split-score refusal (oracle identity 0.5.2). The registered detectors still
 killed each named mutant against the source at `f724711`. Every clean baseline passed first.
