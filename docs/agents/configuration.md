@@ -12,13 +12,29 @@ Measurement semantics belong to [`../PRD.md`](../PRD.md),
 In particular, ADR 0002 reconciles the earlier cost-only framing with scoped causal verdicts.
 Do not revive the earlier framing as a ban on verdicts.
 
-`AGENTS.md` is the public, self-contained operating contract. A local `CLAUDE.md` imports it
-with `@AGENTS.md` and retains private workflow references. Shared rules must not live only
-in that ignored file. Pi selects `AGENTS.md` ahead of `CLAUDE.md` in the same directory;
-it does not combine them. This was checked against the installed Pi 1.5.0
-`docs/configuration.md` and `dist/core/resource-loader.js` on 2026-11-07.
-User-level and ancestor instructions can still apply. Reload or restart a runtime after
-instruction changes; the text already loaded into an active session does not update itself.
+`AGENTS.md` is the shared contract. Keep shared requirements there and use this loading
+map when auditing the effective instruction set.
+
+| Runtime | Development session | Check on the machine that runs it |
+|---|---|---|
+| Claude Code | From v2.1.277, native discovery depends on the Project instructions setting and applicable project or ancestor Claude instruction files. Where those suppress native discovery, use the existing ignored root `CLAUDE.md` to import `@AGENTS.md` once. Keep private workflow pointers there. | Open `/memory` in a fresh repository-root session. Check that the shared contract loaded. Inspect the effective Project instructions setting, applicable ancestor instructions, rules and auto-memory for conflicts. |
+| Pi | The development runtime discovers `AGENTS.md` from the agent directory and the working directory's ancestry. Pi 1.8.0 selects `AGENTS.md` ahead of `CLAUDE.md` in the same directory. | Check the installed release and active agent directory. Inspect ancestor files, overrides, project/global settings, and extensions that inject context. Confirm the shared contract in fresh session context using the installed runtime's inspection facilities. |
+| Codex | In a trusted project, the normal instruction chain includes user instructions and repository `AGENTS.md` files from root to working directory. An `AGENTS.override.md` can replace the instruction file at its level. | Check `CODEX_HOME`, the selected config profile, instruction overrides and the combined document size limit. Inspect fresh prompt input from the repository root and any working subdirectory with scoped instructions. |
+
+See [Claude Code memory](https://code.claude.com/docs/en/memory) and
+[Codex project instructions](https://developers.openai.com/codex/guides/agents-md).
+
+Pi benchmark subjects are launched separately from development sessions. The
+[subject launcher](../../src/skill_harness/subject/pi/launcher.py) passes
+`--no-context-files` and sets its own treatment inputs. Check the launcher and the
+experiment's actual exposure evidence before making a claim about subject context. The
+launcher also opts out of ambient skill, prompt-template and extension discovery. It adds
+the declared skill roster and capture extension explicitly. These switches control discovery
+and do not constitute a filesystem or network boundary. Pi 1.8.0 still discovers
+`SYSTEM.md` and `APPEND_SYSTEM.md` under those flags. Verify their absence or declared
+contents in the effective subject agent directory and applicable project configuration.
+Use the captured request to check prompt provenance. If it differs from the frozen
+configuration, stop and investigate before treating the run as evidence.
 
 Private agent skills may supply a workflow, but the public contract must state its required
 result without assuming those skills are installed. No other repository administers this one.
@@ -64,13 +80,11 @@ Do not force-add them, copy their contents into a PR, or relocate credentials.
 | `.git/config`, `.git/info/exclude`, `.git/hooks/` | Per-checkout Git settings, local publication exclusions and installed hooks. Never copy machine paths into tracked configuration. |
 | `.venv/`, `uv.lock`, tool caches, local databases and backups | Local environment, resolver output and evidence artifacts excluded by the existing publication boundary. Do not delete them as cleanup. |
 | Local plugin reference files | Ignored, integration-specific guidance. Keep private details out of shared instructions; these files do not override the public contract. |
-| User-level Claude and Pi configuration | Inherited settings, authentication, skills and hooks. Outside this repository's freeze; no project override is added merely to shadow them. |
+| User-level Claude, Pi and Codex configuration | Inherited instructions, settings, skills and runtime integrations. Inspect the actual active profile and preserve credential, permission and trust boundaries. |
 
-No project `.pi/` directory, shared `.claude/settings.json`, project MCP configuration,
-`AGENTS.override.md`, `GEMINI.md` or `.github/copilot-instructions.md` was found in this checkout.
-None is required for the inspected workflow. Pi already loads `AGENTS.md`; adding another
-instruction file would create another place for the contract to drift. Add a runtime-specific
-file only for a demonstrated need that the shared contract and inherited settings cannot meet.
+The shared baseline uses normal instruction discovery and the local Claude adapter where
+needed. Add project-specific runtime settings only when a verified loading or behavior gap
+requires them. Keep private settings in the machine's private configuration.
 
 ## Settled baseline and reopening
 
@@ -82,8 +96,15 @@ exact-head verification procedure. This is a maintenance boundary, not a new hoo
 
 Validation of this change must establish:
 
-- a fresh Pi context load selects the shared contract;
-- the local Claude adapter imports it without restating conflicting public rules;
+- fresh Claude Code, Pi and Codex development sessions load the shared contract;
+- the contract appears once in model input where the host exposes it, and private
+  adapters, overrides, memory and startup hooks agree with it;
+- task-relevant skills are discoverable and invocable under the intended permissions.
+  Inspect the active plugin, skill and extension roster before changing it; record the
+  effective model, effort and tool controls separately from instruction text;
+- evidence names the host, runtime version, working directory and active profile checked;
+- the Pi subject launcher excludes ambient discovery as specified and the subject
+  profile adds only declared prompt content;
 - tracked configuration parses and the existing applicable checks pass;
 - the local pre-commit hook resolves the installed checkout environment;
 - private files remain excluded from the public diff;
