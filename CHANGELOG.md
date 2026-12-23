@@ -15,6 +15,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Native Claude Code execution boundary (`scripts/native_boundary/`).** Runs a card
+  through its real deployment mechanism: a custom agent whose `skills:` field preloads it.
+  The subject runs sealed, with no key and no network. One boundary scripts the parent,
+  checks treatment delivery, contamination, identity and spend on every reviewer request,
+  and refuses an inadmissible epoch. A hidden executable oracle scores the edited
+  workspace in a second sealed namespace. It is card-agnostic: batteries, which hold the
+  answers, stay outside this public repository. Spend binds to a run ledger: each
+  request's worst case is reserved before forwarding, and unknown usage stays charged.
+  An epoch counts only on terminal evidence: dispatch, 2xx answers with complete usage,
+  a clean unprivileged export and a declared oracle result. Infrastructure failures are
+  kept apart from task results. `adverse_controls.py` qualifies the boundary at zero
+  spend: 22 scripted epochs, a run-ceiling case and a concurrent reservation race.
+
 - **`run process-read` counts named process assertions over stored traces (#612).**
   The outcome oracle reads only an epoch's final state, so a run where both arms
   pass says nothing about whether the skill changed what the agent did. The new
