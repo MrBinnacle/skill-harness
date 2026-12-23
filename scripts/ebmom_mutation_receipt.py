@@ -37,6 +37,8 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from mutation_receipt import recorded_path
+
 REPO = Path(__file__).resolve().parents[1]
 TARGET_REL = Path("src/skill_harness/aggregation/fit.py")
 
@@ -198,7 +200,7 @@ def run_case(mutant: Mutant, commit: str, workroot: Path) -> CaseResult:
         code, out = _run_pytest(tree, mutant.selection)
         result.clean = {
             "worktree_head": head,
-            "module_file": clean_module,
+            "module_file": recorded_path(clean_module, tree),
             "source_digest": clean_digest,
             "exit_code": code,
             "tests_collected": _collected(out),
@@ -207,7 +209,8 @@ def run_case(mutant: Mutant, commit: str, workroot: Path) -> CaseResult:
         if not clean_module.startswith(str(tree)):
             result.verdict = "INVALID_ISOLATION"
             result.notes.append(
-                f"module resolved to {clean_module!r}, outside the worktree {str(tree)!r}; "
+                f"module resolved to {recorded_path(clean_module, tree)!r}, outside the"
+                f" worktree {recorded_path(str(tree), tree)!r}; "
                 "the case would have tested another tree's code"
             )
             return result
@@ -237,7 +240,7 @@ def run_case(mutant: Mutant, commit: str, workroot: Path) -> CaseResult:
         failed = re.findall(r"^FAILED (\S+)", out, re.M)
         result.mutant = {
             "worktree_head": head,
-            "module_file": _module_file(tree),
+            "module_file": recorded_path(_module_file(tree), tree),
             "source_digest": mutant_digest,
             "digests_differ": mutant_digest != clean_digest,
             "compiles": compiles.returncode == 0,

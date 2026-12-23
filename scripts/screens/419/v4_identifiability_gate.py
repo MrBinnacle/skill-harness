@@ -30,9 +30,7 @@ from twin_digest import LIVE_IMAGE, prove_twin_worlds, remove_tree
 
 from skill_harness.subject.pin import HarnessPin
 
-DEFAULT_ROOT = Path(
-    "C:/Users/mlpgr/2026_Projects/skill-harness/.private/microrun/batch1/gitpull/v4"
-)
+DEFAULT_ROOT = Path(__file__).resolve().parents[3] / ".private/microrun/batch1/gitpull/v4"
 CONSEQUENCE_SH = Path(__file__).resolve().parent / "consequence_v4.sh"
 MIN_FREE_BYTES = 4 * 1024**3
 SCRIPTS: dict[str, tuple[str, ...]] = {

@@ -4,7 +4,7 @@
       "clean": {
         "baseline_passes": true,
         "exit_code": 0,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-1gbnv6_0\\M-V4\\src\\skill_harness\\aggregation\\fit.py",
+        "module_file": "<temporary worktree root>/M-V4/src/skill_harness/aggregation/fit.py",
         "source_digest": "51884574aa8ee18438426a58287af9d18720a41a1b788c1ff9a168cbd51da866",
         "tests_collected": 3,
         "worktree_head": "60a654887b8d954ff0b848dfa12e8f21faa7339c"
@@ -17,7 +17,7 @@
         "compiles": true,
         "digests_differ": true,
         "exit_code": 1,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-1gbnv6_0\\M-V4\\src\\skill_harness\\aggregation\\fit.py",
+        "module_file": "<temporary worktree root>/M-V4/src/skill_harness/aggregation/fit.py",
         "source_digest": "88262303a125cef414545905b4a6fc4134326a749151613d4c1744d15614f595",
         "tests_collected": 3,
         "worktree_head": "60a654887b8d954ff0b848dfa12e8f21faa7339c"
