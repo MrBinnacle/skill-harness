@@ -101,6 +101,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A crash can no longer turn a refused subject response into an accepted sample
+  (#966).** The refusal of a response with another served model or an unusable stop
+  reason was raised after its sample row had committed, and nothing on the row
+  recorded it. A process that died in between left a row a resume scored as normal,
+  so the run completed on a response it should have refused. Evidence migration
+  1400 adds `requested_model`, `served_model`, `stop_reason` and `admission` to
+  `samples` and `arm_samples`, written in the same insert as the response and its
+  cost. A resume that finds a refused row reconciles the run's cost, ends the run
+  `failed` with `subject_response_refused`, and makes no call. `served_model` and
+  `stop_reason` hold what the provider reported, unchanged; the served model is the
+  provider's statement, not proof of which model answered. Rows written before the
+  migration keep all four columns NULL: they are not backfilled, rescored or
+  invalidated.
+
 - **Three more JSONL readers split records on LF only** (#960). The corpus
   census loader, the coverage report's clause reader and the vacuity
   adjudication loader split file text with `str.splitlines()`, which also

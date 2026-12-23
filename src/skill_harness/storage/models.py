@@ -359,6 +359,13 @@ class SampleWrite(BaseModel):
     harness_pin_json: str | None = None
     harness_pin_fingerprint: str | None = None
 
+    # #966 — response facts and the admission decision (migration 1400); None for
+    # rows that are not a recorded provider response.
+    requested_model: str | None = None
+    served_model: str | None = None
+    stop_reason: str | None = None
+    admission: Literal["admitted", "refused"] | None = None
+
     @field_validator(
         "sample_id",
         "run_id",
@@ -415,6 +422,13 @@ class ArmSampleWrite(BaseModel):
     cache_creation_input_tokens: int | None = None
     output_tokens: int | None = None
     usd: float | None = None
+
+    # #966 — response facts and the admission decision (migration 1400); None for
+    # rows that are not a recorded provider response.
+    requested_model: str | None = None
+    served_model: str | None = None
+    stop_reason: str | None = None
+    admission: Literal["admitted", "refused"] | None = None
 
     @field_validator(
         "sample_id",

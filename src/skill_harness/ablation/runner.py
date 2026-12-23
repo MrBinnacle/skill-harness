@@ -36,7 +36,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import Any, Literal, NoReturn
 
 from skill_harness.ablation.arms import (
     ArmAssembly,
@@ -853,6 +853,10 @@ class AblationRunner:
         except LedgerExceedsEvidenceError as exc:
             raise ResumeRefusedError(str(exc)) from exc
 
+        # #966: a refusal the interrupted process stored but never acted on ends
+        # the run here, after its cost is reconciled and before any call or score.
+        self._refuse_recorded_refusal(run_id, samples_collected)
+
         # Build the expected plan
         clause_to_axis_map = {c.clause_id: c.axis for c in clauses}
         null_acc = NullAccumulator(scorers=self._scorers, null_floor=self._null_floor)
@@ -1173,6 +1177,10 @@ class AblationRunner:
             cache_creation_input_tokens=resp.cache_creation_input_tokens,
             output_tokens=resp.output_tokens,
             usd=resp.usd,
+            requested_model=self._subject_model_id,
+            served_model=resp.model or None,
+            stop_reason=resp.reported_stop_reason,
+            admission=self._admission(resp),
         )
         with writer_transaction(self._evidence):
             insert_arm_sample(self._evidence, sample)
@@ -1761,13 +1769,48 @@ class AblationRunner:
             return self._subject_model_id
         return resp.model or "unknown"
 
-    def _refuse_unattributable(self, resp: SubjectResponse) -> None:
+    def _admission(self, resp: SubjectResponse) -> Literal["admitted", "refused"]:
+        """Whether a response may contribute to a verdict (#966).
+
+        Decided before the sample row is written, so the row carries it. The served
+        model is the provider's own report: matching the request admits the response
+        without proving which model produced it.
+        """
         sampled = self._sampled_model(resp)
         if sampled != self._subject_model_id or resp.stop_reason not in OUTCOME_STOP_REASONS:
+            return "refused"
+        return "admitted"
+
+    def _refuse_unattributable(self, resp: SubjectResponse) -> None:
+        if self._admission(resp) == "refused":
             raise SubjectResponseRefusedError(
-                f"requested model {self._subject_model_id!r}, returned model {sampled!r}, "
-                f"stop reason {resp.stop_reason!r}"
+                f"requested model {self._subject_model_id!r}, returned model "
+                f"{self._sampled_model(resp)!r}, stop reason {resp.stop_reason!r}"
             )
+
+    def _refuse_recorded_refusal(self, run_id: str, samples_collected: int) -> None:
+        """End the run ``failed`` when evidence already holds a refused response (#966).
+
+        A refusal is recorded on the sample row, in the transaction that stored the
+        response. So a process that died after that commit, before the run was ended,
+        resumes into the same refusal instead of scoring the row. Rows written before
+        migration 1400 carry no admission; they are neither refused nor re-judged.
+        """
+        row = self._evidence.execute(
+            "SELECT requested_model, served_model, stop_reason FROM samples "
+            "WHERE run_id = ? AND admission = 'refused' ORDER BY rowid LIMIT 1",
+            (run_id,),
+        ).fetchone()
+        if row is None:
+            return
+        self._handle_call_failure(
+            SubjectResponseRefusedError(
+                f"requested model {row[0]!r}, returned model {row[1]!r}, "
+                f"stop reason {row[2]!r} (recorded before the run was interrupted)"
+            ),
+            run_id,
+            samples_collected,
+        )
 
     def _write_sample_evidence(
         self,
@@ -1797,6 +1840,10 @@ class AblationRunner:
             cache_creation_input_tokens=resp.cache_creation_input_tokens,
             output_tokens=resp.output_tokens,
             usd=resp.usd,
+            requested_model=self._subject_model_id,
+            served_model=resp.model or None,
+            stop_reason=resp.reported_stop_reason,
+            admission=self._admission(resp),
         )
         with writer_transaction(self._evidence):
             insert_sample(self._evidence, sample)
