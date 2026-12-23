@@ -4,7 +4,7 @@
       "clean": {
         "baseline_passes": true,
         "exit_code": 0,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-0t4vlvff\\M-V3\\scripts\\ebmom_acceptance_matrix.py",
+        "module_file": "<temporary worktree root>/M-V3/scripts/ebmom_acceptance_matrix.py",
         "source_digest": "84ee23c6a71a2ec18215486e9578f1dbfda0d64cf1afbf2220c39f5fad72105c",
         "tests_collected": 3,
         "worktree_head": "16da76bbdebdad1d37f0c1794ae4330fe9fc6166"
@@ -17,7 +17,7 @@
         "compiles": true,
         "digests_differ": true,
         "exit_code": 1,
-        "module_file": "C:\\Users\\mlpgr\\AppData\\Local\\Temp\\mutation-receipt-0t4vlvff\\M-V3\\scripts\\ebmom_acceptance_matrix.py",
+        "module_file": "<temporary worktree root>/M-V3/scripts/ebmom_acceptance_matrix.py",
         "source_digest": "e258937bbb22d14f635027dfa5b6da515bcc15514546530061d5b4b150c1a03c",
         "tests_collected": 3,
         "worktree_head": "16da76bbdebdad1d37f0c1794ae4330fe9fc6166"

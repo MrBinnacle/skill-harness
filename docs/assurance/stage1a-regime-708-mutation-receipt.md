@@ -50,7 +50,7 @@ mutant set.
 It does not claim a mutation score, adequacy of the Stage 1A suite as a whole,
 or that any surviving mutant outside the five named cases is safe. It does not
 claim the #696 full-grid operating characteristics; those files live on the
-operator's host at `C:/Users/mlpgr/wt-696-out/full` and are not in this
+operator's host at `<home>/wt-696-out/full` and are not in this
 repository. It refuses any claim about the #696 issue-comment table itself,
 which this container could not read. It says five specific defects are
 detected, in isolated worktrees, against baselines that passed first, and that

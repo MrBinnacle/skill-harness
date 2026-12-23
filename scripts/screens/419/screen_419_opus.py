@@ -11,7 +11,7 @@ authorisation that names that amount. Reads .private READ-ONLY; writes outside i
 import sys
 from pathlib import Path
 
-FIX = Path("C:/Users/mlpgr/2026_Projects/skill-harness/.private/microrun/batch1/gitpull")
+FIX = Path(__file__).resolve().parents[3] / ".private/microrun/batch1/gitpull"
 sys.path.insert(0, str(FIX))
 from build_oracle import files_for_sandbox, oracle_command  # read-only import
 from inspect_ai.model import ModelCost, ModelInfo, set_model_info
