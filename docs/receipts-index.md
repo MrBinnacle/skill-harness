@@ -1841,7 +1841,7 @@ Verdict and sub-reason strings use the
 ## Cost-beside-evidence join surface (`skill audit --extraction`)
 
 Not a file under `docs/` — the offline CLI join of mechanical cost (from
-`skill audit`) with zero-power clause evidence (from `skill init --out`
+`skill audit`) with zero-power clause evidence (from `skill init --call-model --out`
 JSONL). Implementation: `src/skill_harness/extractor/clause_evidence.py`;
 tests: `tests/test_clause_evidence_audit.py`.
 

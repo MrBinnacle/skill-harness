@@ -29,8 +29,8 @@ registries, state, hooks, services or agent configuration merely for completenes
   agent permissions. Keep continuity in the active runtime's native session facilities;
   private workflow records stay private.
 - Do not spend on model calls or run live tests without authorization. Each paid
-  command has its own opt-in: `--execute` on the `run` commands, `--call-model` on
-  `skill init`, whose `--execute` only persists. The command-specific
+  command has its own opt-in: `--execute` on `run ablation`, `run pi-paired` and `calibrate`,
+  `--call-model` on `skill init`, whose `--execute` only persists. The command-specific
   boundaries are in `docs/INVARIANTS.md` §2 and the CLI implementation.
 - Write evidence through `src/skill_harness/storage/` repository APIs, never direct SQL.
   Preserve append-only records and write-time admissibility. No admissible evidence means
