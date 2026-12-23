@@ -308,7 +308,7 @@ def _skill_clauses_by_slug(input_path: Path) -> dict[str, list[Mapping[str, Any]
     """slug -> clauses for ok skills (metadata / failed excluded)."""
     text = Path(input_path).read_text(encoding="utf-8")
     out: dict[str, list[Mapping[str, Any]]] = {}
-    for line in text.splitlines():
+    for line in text.split("\n"):
         stripped = line.strip()
         if not stripped:
             continue
