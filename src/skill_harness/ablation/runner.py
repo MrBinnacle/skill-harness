@@ -78,11 +78,14 @@ from skill_harness.ablation.stopping import (
     next_check_at,
 )
 from skill_harness.ablation.subject import (
+    OUTCOME_STOP_REASONS,
     SubjectAdapter,
     SubjectCallError,
     SubjectResponse,
+    SubjectResponseRefusedError,
     make_subject_client,
     project_call_cost,
+    served_as_requested,
     sha256_of_output,
 )
 from skill_harness.ablation.subset_arm import SubsetArmDraw, SubsetArmDrawRecord
@@ -1096,9 +1099,9 @@ class AblationRunner:
                         resp=resp,
                         sampled_at=sample_now,
                         sample_id=str(uuid.uuid4()),
-                        model_id=self._subject_model_id,
                     )
                     self._record_call_cost(run_id, resp, sample_now)
+                    self._refuse_unattributable(resp)
                     samples_collected += 1
 
                 with writer_transaction(self._runtime):
@@ -1152,7 +1155,6 @@ class AblationRunner:
         resp: SubjectResponse,
         sampled_at: str,
         sample_id: str,
-        model_id: str,
     ) -> None:
         """Write one arm_samples row inside a writer_transaction (A25 evidence-first)."""
         sha = sha256_of_output(resp.output_text)
@@ -1161,7 +1163,7 @@ class AblationRunner:
             run_id=run_id,
             arm=arm,
             sample_index=sample_index,
-            subject_model=model_id,
+            subject_model=self._sampled_model(resp),
             subject_seed=None,
             output_text=resp.output_text,
             output_sha256=sha,
@@ -1369,9 +1371,9 @@ class AblationRunner:
                         full_resp,
                         full_now,
                         full_sample_id,
-                        self._subject_model_id,
                     )
                     self._record_call_cost(run_id, full_resp, full_now)
+                    self._refuse_unattributable(full_resp)
                     samples_collected += 1
                     sample_index_full += 1
                     full_output = full_resp.output_text
@@ -1396,9 +1398,9 @@ class AblationRunner:
                         abl_resp,
                         abl_now,
                         abl_sample_id,
-                        self._subject_model_id,
                     )
                     self._record_call_cost(run_id, abl_resp, abl_now)
+                    self._refuse_unattributable(abl_resp)
                     samples_collected += 1
                     sample_index_ablated += 1
                     ablated_output = abl_resp.output_text
@@ -1422,9 +1424,9 @@ class AblationRunner:
                         null_resp,
                         null_now,
                         null_sample_id,
-                        self._subject_model_id,
                     )
                     self._record_call_cost(run_id, null_resp, null_now)
+                    self._refuse_unattributable(null_resp)
                     samples_collected += 1
                     sample_index_null += 1
                     null_output = null_resp.output_text
@@ -1636,15 +1638,20 @@ class AblationRunner:
         """End the run ``failed`` after a subject call error, then re-raise ``exc``.
 
         The failed attempts may have been billed. Their cost is unknown, so it is
-        not recorded as any amount; the ``error`` column says so. A failed run is
-        terminal, so a resume refuses it and no further call is made for it.
+        not recorded as any amount; the ``error`` column says so. A refused response
+        is different: its cost is already recorded. A failed run is terminal, so a
+        resume refuses it and no further call is made for it.
         """
+        if isinstance(exc, SubjectResponseRefusedError):
+            reason = "subject_response_refused"
+        else:
+            reason = "subject_call_failed (cost of the failed attempts unknown)"
         self._end_run(
             run_id,
             "failed",
             samples_collected,
             self._now(),
-            error=f"subject_call_failed (cost of the failed attempts unknown): {exc}",
+            error=f"{reason}: {exc}",
         )
         raise exc
 
@@ -1749,6 +1756,19 @@ class AblationRunner:
     # Evidence writes
     # ------------------------------------------------------------------
 
+    def _sampled_model(self, resp: SubjectResponse) -> str:
+        if served_as_requested(self._subject_model_id, resp.model or ""):
+            return self._subject_model_id
+        return resp.model or "unknown"
+
+    def _refuse_unattributable(self, resp: SubjectResponse) -> None:
+        sampled = self._sampled_model(resp)
+        if sampled != self._subject_model_id or resp.stop_reason not in OUTCOME_STOP_REASONS:
+            raise SubjectResponseRefusedError(
+                f"requested model {self._subject_model_id!r}, returned model {sampled!r}, "
+                f"stop reason {resp.stop_reason!r}"
+            )
+
     def _write_sample_evidence(
         self,
         run_id: str,
@@ -1758,7 +1778,6 @@ class AblationRunner:
         resp: SubjectResponse,
         sampled_at: str,
         sample_id: str,
-        model_id: str,
     ) -> None:
         """Write a sample row to evidence.db inside a writer_transaction (A25 evidence-first)."""
         sha = sha256_of_output(resp.output_text)
@@ -1767,7 +1786,7 @@ class AblationRunner:
             run_id=run_id,
             clause_id=clause_id,
             condition=condition,
-            subject_model=model_id,
+            subject_model=self._sampled_model(resp),
             subject_seed=None,
             output_text=resp.output_text,
             output_sha256=sha,

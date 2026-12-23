@@ -334,9 +334,9 @@ def _call_once(
     ``system`` and ``tools`` must be the same objects used to build the
     :class:`ExtractorInstrument` for this call.
 
-    :raises ExtractorClaudeError: On API error, missing tool block, wrong input type,
-        or 'clauses' field of unexpected type.  The last error is the transient
-        anomaly that the retry path handles.
+    :raises ExtractorClaudeError: On API error, missing tool block, a stop reason
+        other than ``tool_use``, wrong input type, or 'clauses' field of unexpected
+        type.  The last error is the transient anomaly that the retry path handles.
     """
     try:
         response = client.messages.create(
@@ -370,6 +370,13 @@ def _call_once(
             "Claude did not call the extract_clauses tool. "
             f"Stop reason: {response.stop_reason}. "
             f"Content blocks: {[b.type for b in response.content]}"
+        )
+
+    # A response that stopped early can carry a well-formed call with clauses missing.
+    if response.stop_reason != "tool_use":
+        raise ExtractorClaudeError(
+            f"Claude's extract_clauses call ended with stop reason {response.stop_reason!r}, "
+            "not 'tool_use'; its clauses may be incomplete"
         )
 
     raw_input = tool_use_block.input
