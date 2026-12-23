@@ -32,11 +32,17 @@ class UnauditedSuccessorError(RuntimeError):
 
 
 def _store_label(conn: sqlite3.Connection) -> str:
-    """The main database's file path, or a placeholder for an in-memory store."""
+    """The main database's file path in double quotes, or a placeholder if in memory.
+
+    The path goes into a command the operator pastes into a shell, so it is
+    quoted: a folder name with a space would otherwise split the argument.
+    Double quotes work in POSIX shells, PowerShell and cmd alike.
+    """
     for _seq, name, file in conn.execute("PRAGMA database_list"):
         if name == "main" and file:
-            return str(file)
-    return "<evidence.db>"
+            escaped = str(file).replace('"', '\\"')
+            return f'"{escaped}"'
+    return '"<evidence.db>"'
 
 
 def refuse_unaudited_successor(conn: sqlite3.Connection, metric_id: str, version: str) -> None:
@@ -68,7 +74,8 @@ def refuse_unaudited_successor(conn: sqlite3.Connection, metric_id: str, version
         f"{', '.join(audited)} and none at {version!r}, the version this build writes. "
         f"Writing now would register {version!r} unaudited, and metric_versions is "
         f"append-only: audit-metric would then refuse {version!r} in this store for good. "
-        f"Nothing was written. Register the new version first, then run this again:\n"
+        f"Nothing was written. Register the new version first, then run this again "
+        f"(one line; the store path is absolute, so it works from any folder):\n"
         f'  skill-harness audit-metric {metric_id} --attest "<why you accept this build>" '
         f"--execute --evidence-db {_store_label(conn)}\n"
         f"For a deliberately unaudited exploratory run, use a store that holds no "

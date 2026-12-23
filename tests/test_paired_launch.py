@@ -1185,7 +1185,7 @@ class TestMetricVersionRegisteredBeforeSpend:
 
         message = str(exc.value)
         assert "skill-harness audit-metric subject:command_succeeds" in message
-        assert f"--evidence-db {db}" in message
+        assert f'--evidence-db "{db}"' in message
 
     def test_unaudited_store_launches(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

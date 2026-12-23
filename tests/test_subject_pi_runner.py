@@ -35,6 +35,7 @@ from click.testing import CliRunner
 from skill_harness.cli.main import cli
 from skill_harness.storage.migrations import open_evidence
 from skill_harness.subject.ingest import (
+    ORACLE_METRIC_VERSION,
     NullArmContaminationError,
 )
 from skill_harness.subject.pi.launcher import ContainerSpec, ParserIdentityMismatchError
@@ -833,3 +834,77 @@ def test_cli_pi_paired_capture_refusal(
         )
     finally:
         connection.close()
+
+
+def test_cli_refusal_prints_a_remedy_command_that_runs_as_pasted(
+    tmp_path: Path,
+    skills: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The printed audit-metric command, taken from the CLI's own output, must work.
+
+    PR 977 review: Rich broke the command at the terminal width, so its first
+    line ran alone against ./evidence.db, and an unquoted path with a space
+    split the argument. The store here sits under a long folder name with a
+    space and square brackets, on a narrow terminal, and the command is run
+    from another folder.
+    """
+    import shlex
+
+    fake = _fake_for(tmp_path, skills)
+    monkeypatch.setattr("skill_harness.subject.pi.launcher.subprocess.run", fake)
+    monkeypatch.setenv("COLUMNS", "80")
+    spec = _spec(tmp_path, skills)
+    config = tmp_path / "pi-config.json"
+    config.write_text(json.dumps(asdict(spec), default=str), encoding="utf-8")
+    store_dir = tmp_path / "a store folder with spaces (x) [bold]" / ("long-name-" * 4)
+    store_dir.mkdir(parents=True)
+    evidence_db, runtime_db = store_dir / "evidence.db", store_dir / "runtime.db"
+    metric_id = f"subject:{spec.scorer_name}"
+    connection = open_evidence(evidence_db)
+    try:
+        connection.execute(
+            "INSERT INTO metric_versions (metric_id, version, implementation_hash, tier, "
+            "audited, mechanical_validity_test_passed, registered_at) "
+            "VALUES (?, '0.5.2', ?, 1, 1, 1, '2026-12-01T00:00:00.000Z')",
+            (metric_id, "b" * 64),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    run_args = ["run", "pi-paired", str(config), "--execute"]
+    run_args += ["--evidence-db", str(evidence_db), "--runtime-db", str(runtime_db)]
+
+    refused = CliRunner().invoke(cli, run_args)
+
+    assert refused.exit_code == 4, refused.output
+    assert fake.epoch_launches == []
+    commands = [
+        line for line in refused.output.splitlines() if "skill-harness audit-metric" in line
+    ]
+    assert len(commands) == 1, refused.output
+    argv = shlex.split(commands[0])
+    assert argv[0] == "skill-harness"
+    assert argv[-2:] == ["--evidence-db", str(evidence_db)], commands[0]
+
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    registered = CliRunner().invoke(cli, argv[1:])
+
+    assert registered.exit_code == 0, registered.output
+    assert list(elsewhere.iterdir()) == [], "the command wrote a store in the current folder"
+    connection = open_evidence(evidence_db)
+    try:
+        rows = connection.execute(
+            "SELECT version, audited FROM metric_versions WHERE metric_id = ? ORDER BY version",
+            (metric_id,),
+        ).fetchall()
+    finally:
+        connection.close()
+    assert [tuple(r) for r in rows] == [("0.5.2", 1), (ORACLE_METRIC_VERSION, 1)]
+
+    written = CliRunner().invoke(cli, run_args)
+
+    assert written.exit_code == 0, written.output
+    assert "Pair written." in written.output

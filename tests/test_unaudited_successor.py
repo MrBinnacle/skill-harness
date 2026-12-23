@@ -100,7 +100,7 @@ def test_upgraded_audited_store_refuses_ingest_and_writes_nothing(
     message = str(exc.value)
     assert (
         f'skill-harness audit-metric {METRIC} --attest "<why you accept this build>" '
-        f"--execute --evidence-db {db_path}"
+        f'--execute --evidence-db "{db_path}"'
     ) in message
     assert "Nothing was written" in message
 

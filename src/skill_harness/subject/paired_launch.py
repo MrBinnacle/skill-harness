@@ -861,6 +861,11 @@ def _check_metric_version_registered(evidence_db: Path, oracle: Oracle) -> None:
     A store that does not exist yet holds no audited version, so it passes. A
     store that exists but cannot be read is refused: the check could not run,
     and the cost of guessing wrong is a paid run that cannot be written.
+
+    The check needs the store. ``preflight_sized_run`` called without
+    ``evidence_db`` skips it, and the same refusal then arrives at ingest,
+    after the run is paid for; the logs survive and ingest after
+    ``audit-metric``.
     """
     from skill_harness.storage.migrations import open_evidence_readonly
     from skill_harness.storage.repositories.evidence.metric_versions import (
