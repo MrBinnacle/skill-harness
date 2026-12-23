@@ -213,6 +213,18 @@ def skill_init(
         raise click.ClickException(str(exc)) from exc
 
 
+def _print_refusal(stage: str, exc: Exception) -> None:
+    """Print a refusal whose text may hold a command the operator will paste.
+
+    The message is printed unwrapped and without markup. Rich otherwise breaks a
+    long line at the terminal width with a real newline, which cuts a printed
+    command in two: the first half then runs alone with default arguments. It
+    would also read square brackets in a path as styling.
+    """
+    _console().print(f"[red]REFUSAL ({stage})[/]:", end=" ")
+    _console().print(str(exc), soft_wrap=True, markup=False, highlight=False)
+
+
 def _print_result(result: ExtractionResult, *, persisted: bool) -> None:
     """Print a Rich table summarising the extraction result."""
     mode = "[green]PERSISTED[/]" if persisted else "[yellow]DRY-RUN[/]"
@@ -3752,7 +3764,7 @@ def run_pi_paired(config: Path, execute: bool, evidence_db: Path, runtime_db: Pa
     try:
         validated = validate_pre_spend(spec)
     except (PiPairedRunError, PiLaunchError, PiRosterError) as exc:
-        _console().print(f"[red]REFUSAL (pre-spend)[/]: {exc}")
+        _print_refusal("pre-spend", exc)
         _console().print("[yellow]No epoch was launched. Nothing was spent.[/]")
         raise SystemExit(3) from exc
 
@@ -3789,7 +3801,7 @@ def run_pi_paired(config: Path, execute: bool, evidence_db: Path, runtime_db: Pa
             _console().print("[yellow]No evidence was written for this pair.[/]")
             raise SystemExit(4) from None
         except (PiPairedRunError, PiLaunchError, PiRosterError) as exc:
-            _console().print(f"[red]REFUSAL (apparatus)[/]: {exc}")
+            _print_refusal("apparatus", exc)
             _console().print("[yellow]No evidence was written for this pair.[/]")
             raise SystemExit(4) from exc
 

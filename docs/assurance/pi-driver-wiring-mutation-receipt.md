@@ -4,7 +4,14 @@
 (`src/skill_harness/subject/pi/runner.py`) and the container-boundary fix in
 `launcher.py`. **Generator:** `scripts/mutation_receipt.py --select mr-`.
 **Machine-readable record:** `docs/assurance/pi-driver-wiring-mutation-receipt.json`.
-**Latest generation, 2026-12-16 (UTC), #952.** The launcher now maps an
+**Latest generation, 2026-12-23 (UTC).** `run_paired_evaluation` now checks the
+evidence store before the first epoch: an audited store that has not registered this build's metric version is refused before spend. That changed the runner digest; the
+launcher digest is unchanged. At commit `14e4b7f`, the generator reran the four
+driver mutants and the same named tests killed all four. The new refusal is covered by
+`test_split_oracle_executability.py::test_pi_lane_refuses_an_audited_store_at_another_metric_version_before_spend`,
+not by a registered mutant.
+
+**Generation, 2026-12-16 (UTC), #952.** The launcher now maps an
 oracle timeout (`subprocess.TimeoutExpired`) to `PiLaunchError`, so the
 launcher digest moved; the runner digest is unchanged from #944. At commit
 `8121fa9`, the generator reran the four driver mutants and the same named
@@ -33,7 +40,7 @@ new refusal. No live Pi run was made. The JSON omits the
 host-specific scratch root in its recorded module paths.
 
 **Current content pins:** `src/skill_harness/subject/pi/runner.py` at
-`sha256:cdfc408c3bd5c6a906179a9e7916a8a0a6eaea86ed22a98853d8d32dba7819b7` and
+`sha256:ad4a9cc0b005e3800cc0785784f8382dd016ad410670faae7a778610d4294e8f` and
 `src/skill_harness/subject/pi/launcher.py` at
 `sha256:d334d5920b48230d692f69417e7482c783a39714ee7991e713c38e8eaaf27794`.
 `tests/test_mutation_receipt.py` checks these digests, not the generation commit.

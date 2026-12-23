@@ -261,7 +261,9 @@ def test_ordinary_scorer_can_ingest_beside_prior_metric_version(
         version="0.5.0",
         implementation_hash="b" * 64,
         tier=1,
-        audited=1,
+        # Unaudited: beside an AUDITED prior version this ingest is refused
+        # (tests/test_unaudited_successor.py).
+        audited=0,
         mechanical_validity_test_passed=1,
         registered_at="2026-09-01T00:00:00.000Z",
     )
@@ -276,7 +278,7 @@ def test_ordinary_scorer_can_ingest_beside_prior_metric_version(
         "SELECT version, audited FROM metric_versions WHERE metric_id = ? ORDER BY version",
         (previous.metric_id,),
     ).fetchall()
-    assert [tuple(row) for row in version_rows] == [("0.5.0", 1), (ORACLE_METRIC_VERSION, 0)]
+    assert [tuple(row) for row in version_rows] == [("0.5.0", 0), (ORACLE_METRIC_VERSION, 0)]
     (config_json,) = conn.execute(
         "SELECT config_json FROM runs WHERE run_id = ?", (result.run_id,)
     ).fetchone()
