@@ -98,24 +98,51 @@ def decode_yaml_scalar(raw: str) -> YamlScalar | None:
     return YamlScalar("" if text in _YAML_NULLS else text, plain=True)
 
 
-def _decode_frontmatter(fm_block: str) -> dict[str, YamlScalar | None]:
+# A quoted top-level key: ``"key": value`` or ``'key': value``.
+_QUOTED_KEY = re.compile(r"""("(?:[^"\\]|\\.)*"|'(?:[^']|'')*')[ \t]*:(?:[ \t]+(.*?))?[ \t]*""")
+
+
+def _split_top_level_line(line: str) -> tuple[str, str] | None:
+    """Return ``(key, raw value)`` for one unindented mapping line, else ``None``."""
+    kv = _FM_KEY_VALUE.match(line)
+    if kv:
+        return kv.group(1), kv.group(2)
+    quoted = _QUOTED_KEY.fullmatch(line)
+    if quoted:
+        key = decode_yaml_scalar(quoted.group(1))
+        if key is not None:
+            return key.text, quoted.group(2) or ""
+    return None
+
+
+def _decode_frontmatter(fm_block: str) -> tuple[dict[str, YamlScalar | None], int]:
     """Decode each top-level ``key: value`` line.
 
     A key followed by an indented line (folded scalar, list, nested mapping)
     maps to ``None``: its value is not the single line this reader saw.
+
+    The second item counts unindented lines this reader could not split into a
+    key and a value. While it is above zero the set of keys is incomplete, so
+    the absence of a key is not established.
     """
     scalars: dict[str, YamlScalar | None] = {}
+    unread = 0
     last_key: str | None = None
     for line in fm_block.splitlines():
         if not line.strip() or line.lstrip().startswith("#"):
             continue
-        kv = None if line[0].isspace() else _FM_KEY_VALUE.match(line)
-        if kv:
-            last_key = kv.group(1)
-            scalars[last_key] = decode_yaml_scalar(kv.group(2))
-        elif last_key is not None:
-            scalars[last_key] = None
-    return scalars
+        if line[0].isspace():
+            if last_key is not None:
+                scalars[last_key] = None
+            continue
+        pair = _split_top_level_line(line)
+        if pair is None:
+            unread += 1
+            last_key = None
+            continue
+        last_key = pair[0]
+        scalars[last_key] = decode_yaml_scalar(pair[1])
+    return scalars, unread
 
 
 class ParsedSkill:
@@ -125,6 +152,7 @@ class ParsedSkill:
         "body",
         "frontmatter",
         "frontmatter_scalars",
+        "frontmatter_unread_lines",
         "name",
         "source_path",
         "source_sha256",
@@ -138,6 +166,7 @@ class ParsedSkill:
         body: str,
         name: str,
         frontmatter_scalars: dict[str, YamlScalar | None] | None = None,
+        frontmatter_unread_lines: int = 0,
     ) -> None:
         self.source_path = source_path
         self.source_sha256 = source_sha256
@@ -145,6 +174,7 @@ class ParsedSkill:
         self.body = body
         self.name = name
         self.frontmatter_scalars = frontmatter_scalars or {}
+        self.frontmatter_unread_lines = frontmatter_unread_lines
 
     def value(self, key: str) -> str | None:
         """Decoded text of ``key``; ``None`` when absent or not decodable."""
@@ -153,7 +183,7 @@ class ParsedSkill:
 
     def undecodable(self, key: str) -> bool:
         """True when ``key`` is written but its value could not be decoded."""
-        return key in self.frontmatter and self.frontmatter_scalars.get(key) is None
+        return key in self.frontmatter_scalars and self.frontmatter_scalars[key] is None
 
 
 def parse_skill_file(path: Path) -> ParsedSkill:
@@ -176,6 +206,7 @@ def parse_skill_file(path: Path) -> ParsedSkill:
 
     frontmatter: dict[str, str] = {}
     frontmatter_scalars: dict[str, YamlScalar | None] = {}
+    unread_lines = 0
     body = text
 
     # Check for frontmatter block.
@@ -190,7 +221,7 @@ def parse_skill_file(path: Path) -> ParsedSkill:
                 if kv:
                     key, value = kv.group(1), kv.group(2)
                     frontmatter[key] = value
-            frontmatter_scalars = _decode_frontmatter(fm_block)
+            frontmatter_scalars, unread_lines = _decode_frontmatter(fm_block)
             body = text[fm_close_match.end() :]
         # If no closing delimiter found, treat whole file as body (no frontmatter).
 
@@ -210,4 +241,5 @@ def parse_skill_file(path: Path) -> ParsedSkill:
         body=body,
         name=name,
         frontmatter_scalars=frontmatter_scalars,
+        frontmatter_unread_lines=unread_lines,
     )

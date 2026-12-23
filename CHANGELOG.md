@@ -121,6 +121,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     interval, followed by the database path it looked for and the fact that
     importing calls a model. The closing line is `NO CALLS MADE — import the skill
     before --execute`.
+  - A backslash path inside a Graphviz comment in a `dot` fence is reported.
+    Label escapes are ignored only inside a quoted DOT string, and a string
+    with a drive prefix, a file extension after a backslash, or two
+    backslashes joined with no space is still reported as a path. When escapes were ignored, the audit says so in an
+    `INFO` finding, `dot-label-escapes-assumed`.
+  - A quoted frontmatter key (`"disable-model-invocation": true`) is read as
+    the same key as its plain spelling. When a top-level frontmatter line
+    cannot be split into key and value and the flag was not found, standing
+    cost is `UNMEASURED` under `disable-model-invocation-ambiguous`.
   - Frontmatter that means the same thing in YAML produced different standing
     costs: 10 tokens plain, 11 with the description quoted, 13 with a trailing
     comment, and a `disable-model-invocation: true # note` skill was counted as

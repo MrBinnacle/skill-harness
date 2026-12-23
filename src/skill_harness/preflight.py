@@ -50,6 +50,12 @@ _DOT_FENCE = re.compile(
     re.MULTILINE | re.DOTALL | re.IGNORECASE,
 )
 _DOT_ESCAPE = re.compile(r"\\[nlrNGETHL]")
+# DOT comments, then double-quoted strings. Comments come first so a quote
+# inside a comment does not open a string. Label escapes exist only in strings.
+_DOT_COMMENT_OR_STRING = re.compile(
+    r"""//[^\n]*|/\*.*?\*/|^[ \t]*\#[^\n]*|"(?:[^"\\]|\\.)*\"""",
+    re.MULTILINE | re.DOTALL,
+)
 _FIRST_PERSON = re.compile(r"^\s*I\b|\bI can\b|\bI will\b|\bI help\b")
 _TRIGGER_VOCAB = re.compile(
     r"\buse (this )?when\b|\bwhen (the user|you|working|asked)\b", re.IGNORECASE
@@ -256,9 +262,37 @@ def _check_description(parsed: ParsedSkill) -> list[AuditFinding]:
     return findings
 
 
-def _body_without_dot_escapes(body: str) -> str:
-    """Blank out Graphviz label escapes inside DOT code fences."""
-    return _DOT_FENCE.sub(lambda m: _DOT_ESCAPE.sub(" ", m.group(0)), body)
+# Inside a quoted DOT string, three shapes mark a path, not a label line
+# break: a drive prefix, a backslash segment that ends in a file extension,
+# and two or more backslashes joined with no space between them.
+_DOT_STRING_PATH = re.compile(
+    r"[A-Za-z]:\\"
+    r"|\\[A-Za-z0-9_-]+\.[A-Za-z0-9]{1,5}(?![A-Za-z0-9])"
+    r"|\\[^\s\\\"]+\\"
+)
+
+
+def _body_without_dot_escapes(body: str) -> tuple[str, int]:
+    """Blank out Graphviz label escapes inside quoted strings of DOT fences.
+
+    Returns the text to scan for paths and the number of escapes blanked.
+    Text outside a quoted string (a comment, a bare identifier) is left as
+    written, and so is a quoted string that carries a path marker, so a
+    backslash path there is still reported.
+    """
+    blanked = 0
+
+    def blank(match: re.Match[str]) -> str:
+        nonlocal blanked
+        token = match.group(0)
+        if not token.startswith('"') or _DOT_STRING_PATH.search(token):
+            return token
+        text, n = _DOT_ESCAPE.subn(" ", token)
+        blanked += n
+        return text
+
+    text = _DOT_FENCE.sub(lambda fence: _DOT_COMMENT_OR_STRING.sub(blank, fence.group(0)), body)
+    return text, blanked
 
 
 def _check_body(parsed: ParsedSkill) -> list[AuditFinding]:
@@ -281,7 +315,20 @@ def _check_body(parsed: ParsedSkill) -> list[AuditFinding]:
                 message=f"body {n_lines} lines (budget {BODY_MAX_LINES})",
             )
         )
-    win_paths = _WINDOWS_PATH.findall(_body_without_dot_escapes(parsed.body))
+    scan_text, dot_escapes = _body_without_dot_escapes(parsed.body)
+    if dot_escapes:
+        findings.append(
+            AuditFinding(
+                level="info",
+                code="dot-label-escapes-assumed",
+                message=f"{dot_escapes} backslash sequence(s) inside quoted strings of a "
+                "dot code fence were read as Graphviz label escapes (\\n, \\l, \\r "
+                "and the \\N-style substitutions), not as Windows paths; this check "
+                "cannot tell a label line break from a path segment that starts "
+                "with the same letter",
+            )
+        )
+    win_paths = _WINDOWS_PATH.findall(scan_text)
     if win_paths:
         sample = ", ".join(repr(p) for p in win_paths[:3])
         findings.append(
@@ -324,8 +371,10 @@ def _listing_state(parsed: ParsedSkill) -> Listing:
     not established here.
     """
     key = "disable-model-invocation"
-    if key not in parsed.frontmatter:
-        return "listed"
+    if key not in parsed.frontmatter_scalars:
+        # An unread top-level line could be the flag in a spelling this
+        # reader does not split, so its absence is not established.
+        return "ambiguous" if parsed.frontmatter_unread_lines else "listed"
     scalar = parsed.frontmatter_scalars.get(key)
     if scalar is None or not scalar.plain:
         return "ambiguous"
@@ -354,10 +403,11 @@ def _compute_standing_cost(
             AuditFinding(
                 level="warn",
                 code="disable-model-invocation-ambiguous",
-                message="disable-model-invocation is set but is not a plain YAML "
-                'boolean (e.g. a quoted "true") — whether the runtime lists the '
-                "skill is not established, so standing cost is UNMEASURED; write "
-                "true or false unquoted",
+                message="disable-model-invocation could not be read as a plain YAML "
+                'boolean (a quoted "true", or a frontmatter line this reader '
+                "could not split into key and value) — whether the runtime lists "
+                "the skill is not established, so standing cost is UNMEASURED; "
+                "write the flag as an unquoted true or false on its own line",
             )
         )
         return None, None, findings

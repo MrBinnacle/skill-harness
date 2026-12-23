@@ -230,7 +230,8 @@ def test_fresh_process_cold_cache_no_network_exits_cleanly(tmp_path: Path) -> No
         [sys.executable, "-m", "skill_harness.cli.main", "skill", "audit", str(path)],
         env=env,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=120,
         check=False,
     )
@@ -269,3 +270,138 @@ def test_dry_run_default_db_absent_does_not_claim_testable(
     assert "TESTABLE" not in result.output
     assert "0.55" not in result.output
     assert not (tmp_path / "evidence.db").exists()
+
+
+# --- Counterexamples from the independent review of cca3b4a -----------------
+
+_DOT_BODY = """# Body
+```dot
+digraph g {{
+  {comment}
+  a [label="RED\\nWrite failing test"]
+}}
+```
+"""
+
+
+@pytest.mark.parametrize(
+    "comment",
+    [
+        "// Open scripts\\notes.py",
+        "// Open scripts\\helper.py",
+        "/* Open scripts\\notes.py */",
+        "# Open scripts\\notes.py",
+        '// see "docs\\notes.md" first',
+    ],
+)
+def test_backslash_path_in_a_dot_comment_is_still_reported(tmp_path: Path, comment: str) -> None:
+    skill = tmp_path / "SKILL.md"
+    skill.write_text(
+        "---\nname: demo-skill\ndescription: Use when checking a file.\n---\n"
+        + _DOT_BODY.format(comment=comment),
+        encoding="utf-8",
+    )
+    codes = [f.code for f in audit_skill_artifact(skill).findings if f.level == "warn"]
+    assert codes == ["windows-paths"]
+    assert CliRunner().invoke(cli, ["skill", "audit", str(skill), "--strict"]).exit_code == 1
+
+
+def test_dot_label_escape_beside_a_clean_comment_is_not_reported(tmp_path: Path) -> None:
+    skill = tmp_path / "SKILL.md"
+    skill.write_text(
+        "---\nname: demo-skill\ndescription: Use when checking a file.\n---\n"
+        + _DOT_BODY.format(comment="// RED then GREEN"),
+        encoding="utf-8",
+    )
+    assert [f for f in audit_skill_artifact(skill).findings if f.level == "warn"] == []
+    assert CliRunner().invoke(cli, ["skill", "audit", str(skill), "--strict"]).exit_code == 0
+
+
+_FLAG_KEYS = [
+    "disable-model-invocation",
+    '"disable-model-invocation"',
+    "'disable-model-invocation'",
+]
+_OTHER_LINES = ["name: demo-skill", "description: Use when checking a file."]
+
+
+def _standing_with_flag(tmp_path: Path, key: str, value: str, position: int) -> int | None:
+    lines = list(_OTHER_LINES)
+    lines.insert(position, f"{key}: {value}")
+    skill = tmp_path / "SKILL.md"
+    skill.write_text("---\n" + "\n".join(lines) + "\n---\nCheck a file.\n", encoding="utf-8")
+    return audit_skill_artifact(skill).standing_cost_raw
+
+
+@pytest.mark.parametrize("position", [0, 1, 2])
+@pytest.mark.parametrize("key", _FLAG_KEYS)
+def test_flag_key_spelling_and_position_do_not_change_standing_cost(
+    tmp_path: Path, key: str, position: int
+) -> None:
+    listed = _standing_with_flag(tmp_path, "disable-model-invocation", "false", 2)
+    assert listed is not None and listed > 0
+    assert _standing_with_flag(tmp_path, key, "true", position) == 0
+    assert _standing_with_flag(tmp_path, key, "false", position) == listed
+
+
+def test_quoted_key_is_not_a_quoted_value(tmp_path: Path) -> None:
+    assert _standing_with_flag(tmp_path, '"disable-model-invocation"', '"true"', 0) is None
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "? disable-model-invocation\n: true",
+        "{disable-model-invocation: true}",
+        "disable model invocation: true",
+    ],
+)
+def test_unsplittable_frontmatter_line_refuses_standing_cost(tmp_path: Path, line: str) -> None:
+    skill = tmp_path / "SKILL.md"
+    skill.write_text(
+        f"---\n{line}\nname: demo-skill\ndescription: Use when checking a file.\n---\nCheck.\n",
+        encoding="utf-8",
+    )
+    result = audit_skill_artifact(skill)
+    assert result.standing_cost_raw is None
+    assert "disable-model-invocation-ambiguous" in [f.code for f in result.findings]
+
+
+def test_quoted_name_and_description_keys_are_read(tmp_path: Path) -> None:
+    skill = tmp_path / "SKILL.md"
+    skill.write_text(
+        "---\n\"name\": demo-skill\n'description': Use when checking a file.\n---\nCheck.\n",
+        encoding="utf-8",
+    )
+    result = audit_skill_artifact(skill)
+    assert result.standing_cost_raw is not None and result.standing_cost_raw > 0
+    assert [f for f in result.findings if f.level == "warn"] == []
+
+
+def _audit_dot_label(tmp_path: Path, label: str) -> list[tuple[str, str]]:
+    skill = tmp_path / "SKILL.md"
+    skill.write_text(
+        "---\nname: demo-skill\ndescription: Use when checking a file.\n---\n"
+        f'# Body\n```dot\ndigraph g {{\n  a [label="{label}"]\n}}\n```\n',
+        encoding="utf-8",
+    )
+    return [(f.level, f.code) for f in audit_skill_artifact(skill).findings if f.level != "pass"]
+
+
+@pytest.mark.parametrize(
+    "label",
+    ["see logs\\run.txt", "C:\\Tools\\Notes", "tools\\new\\lib", "open docs\\notes.md"],
+)
+def test_path_inside_a_dot_label_is_reported(tmp_path: Path, label: str) -> None:
+    assert ("warn", "windows-paths") in _audit_dot_label(tmp_path, label)
+
+
+@pytest.mark.parametrize(
+    "label", ["stay\\ngreen", "RED\\nWrite failing test", "Verify passes\\nAll green\\l"]
+)
+def test_label_line_break_is_not_reported_and_the_assumption_is_stated(
+    tmp_path: Path, label: str
+) -> None:
+    # "stay\ngreen" and a path "logs\run" have the same shape. The audit reads
+    # it as a line break and says so in an info finding.
+    assert _audit_dot_label(tmp_path, label) == [("info", "dot-label-escapes-assumed")]
