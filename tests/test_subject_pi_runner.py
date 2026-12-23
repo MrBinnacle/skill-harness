@@ -87,6 +87,7 @@ class FakePi:
         failed_condition: str | None = None,
         terminal_failure: str | None = None,
         omit_agent_end: bool = False,
+        oracle_timeout: bool = False,
         container_prefix: tuple[str, ...] = (),
         container_version: str = RUNTIME_VERSION,
         host_version: str = RUNTIME_VERSION,
@@ -106,6 +107,7 @@ class FakePi:
         self.failed_condition = failed_condition
         self.terminal_failure = terminal_failure
         self.omit_agent_end = omit_agent_end
+        self.oracle_timeout = oracle_timeout
         self.version_probes: list[list[str]] = []
         self.epoch_launches: list[list[str]] = []
         self.oracle_calls: list[list[str]] = []
@@ -131,6 +133,8 @@ class FakePi:
         rest = list(argv[len(self.container_prefix) :]) if self.container_prefix else list(argv)
         if rest[:2] == ["bash", "-lc"]:
             self.oracle_calls.append(list(argv))
+            if self.oracle_timeout:
+                raise subprocess.TimeoutExpired(cmd=argv, timeout=kwargs.get("timeout", 0))
             return subprocess.CompletedProcess(argv, 0, "", "")
 
         self.epoch_launches.append(list(argv))
@@ -222,6 +226,8 @@ def _spec(
     n_pairs: int = 1,
     container: ContainerSpec | None = None,
     expected_runtime_version: str | None = RUNTIME_VERSION,
+    oracle_command: str = "true",
+    oracle_timeout_s: int = 600,
 ) -> PairedRunSpec:
     treatment, baseline = skills
     template = tmp_path / "template"
@@ -237,7 +243,8 @@ def _spec(
         treatment_dir=treatment,
         skill_name="rebase-trap",
         prompt="Do the task.",
-        oracle_command="true",
+        oracle_command=oracle_command,
+        oracle_timeout_s=oracle_timeout_s,
         workspace_template=template,
         workspace=tmp_path / "ws",
         artifact_root=tmp_path / "artifacts",
@@ -541,6 +548,41 @@ def test_pi_earlier_stop_does_not_admit_terminal_failure(
     assert conn.execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 0
     assert conn.execute("SELECT COUNT(*) FROM oracle_verdicts").fetchone()[0] == 0
     assert conn.execute("SELECT COUNT(*) FROM samples").fetchone()[0] == 0
+
+
+def test_oracle_timeout_refuses_before_evidence(
+    tmp_path: Path,
+    skills: tuple[Path, Path],
+    conn: sqlite3.Connection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An oracle that outlives its timeout is apparatus failure, not a 0.0.
+
+    The oracle runs after spend, so the refusal cannot prevent cost; it must
+    still refuse before any evidence is assembled, with a typed error rather
+    than the raw ``subprocess.TimeoutExpired``.
+    """
+    from skill_harness.subject.pi.launcher import PiLaunchError
+
+    fake = _fake_for(tmp_path, skills, oracle_timeout=True)
+    _install(monkeypatch, fake)
+
+    with pytest.raises(PiLaunchError, match=r"oracle command timed out after 1s"):
+        run_paired_evaluation(
+            _spec(
+                tmp_path,
+                skills,
+                oracle_command="sleep 60",
+                oracle_timeout_s=1,
+            ),
+            conn,
+        )
+
+    assert len(fake.epoch_launches) == 1
+    assert len(fake.oracle_calls) == 1
+    assert conn.execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM samples").fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM oracle_verdicts").fetchone()[0] == 0
 
 
 def test_pi_missing_agent_end_refuses_before_evidence(

@@ -5,11 +5,13 @@
 `ParsedEvalLog` seam. **Generator:** `scripts/mutation_receipt.py --select pi-`.
 **Machine-readable record:** `docs/assurance/pi-adapter-refusal-mutation-receipt.json`.
 **Pinned by content, not by commit:** `src/skill_harness/subject/pi/launcher.py`
-at `sha256:e2c59a26358834052978e07f58ebb66f69dd98105a74f33ed9331e27730bad7e` and
+at `sha256:d334d5920b48230d692f69417e7482c783a39714ee7991e713c38e8eaaf27794` and
 `src/skill_harness/subject/pi/parser.py` at
 `sha256:099e76cbde3496ac60043e097e1cdb90e53b8f37baf86b813d5967c28a4bd389`.
-**Commit at generation:** `bdb7f8f` — informational only; currency is checked
+**Commit at generation:** `0bec83c` — informational only; currency is checked
 against the digests above by `tests/test_mutation_receipt.py`.
+
+**Regenerated 2026-12-20 for #952 after rebase.** `run_oracle_command` now maps `subprocess.TimeoutExpired` to `PiLaunchError`, so an oracle timeout is a typed apparatus refusal before any evidence is assembled. All three registered refusal mutants were re-run against the combined tree (MRB-351 plus #952) and still fail their named tests. The timeout refusal is covered by the FakePi driver test, not by a registered mutant.
 
 **Regenerated 2026-12-20.** The session and events readers now split JSONL on LF only, so a record holding a raw U+0085, U+2028 or U+2029 is no longer cut in two (MRB-351). Each of the three registered refusal mutants still fails its named test.
 

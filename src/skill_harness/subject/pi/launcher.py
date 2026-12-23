@@ -336,6 +336,8 @@ def run_oracle_command(
         )
     except FileNotFoundError as exc:
         raise PiLaunchError(f"oracle executor unavailable: {exc}") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise PiLaunchError(f"oracle command timed out after {timeout_s}s: {command}") from exc
     return 1.0 if proc.returncode == 0 else 0.0
 
 
