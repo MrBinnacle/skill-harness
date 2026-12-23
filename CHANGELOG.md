@@ -108,7 +108,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stop reason on the `samples` row, unchanged; a value the log did not carry is
   NULL. This lane applies no admission rule, so `admission` stays NULL and no
   verdict changes. Stored rows and frozen logs are not touched. Pi-lane rows record
-  the requested model only.
+  the requested model only. The oracle metric identity moves to 0.5.3 because the module
+  hash pins every byte of `subject/ingest.py`; a store audited at 0.5.2 needs
+  `skill-harness audit-metric` once before its next paired ingest.
 
 - **A crash can no longer turn a refused subject response into an accepted sample
   (#966).** The refusal of a response with another served model or an unusable stop

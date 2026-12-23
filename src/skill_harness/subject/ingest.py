@@ -134,7 +134,10 @@ OUTCOME_AXIS: str = "outcome"
 # hash pins the full ingest implementation, including ordinary single scorers.
 # 0.5.2 (#944): the write path refuses a split-oracle sample without both
 # scores, so the Pi lane cannot write what parse_eval_log refuses.
-ORACLE_METRIC_VERSION: str = "0.5.2"
+# 0.5.3 (#966): each sample's reported model and stop reason are parsed and
+# stored. No score, pairing or refusal changes; the identity moves because the
+# module hash pins every byte and a 0.5.2 store would refuse the drift.
+ORACLE_METRIC_VERSION: str = "0.5.3"
 _INVARIANT_SCORER = "invariant_oracle"
 _COMPLETION_SCORER = "completion_oracle"
 _SPLIT_SCORERS = frozenset({_INVARIANT_SCORER, _COMPLETION_SCORER})
