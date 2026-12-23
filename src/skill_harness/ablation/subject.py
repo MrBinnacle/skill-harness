@@ -151,6 +151,9 @@ class SubjectResponse:
     stop_reason : str
         Stop reason from the API response (e.g. "end_turn", "max_tokens"), or
         "unknown" when the response carried none.
+    raw_stop_reason : str | None
+        The stop reason exactly as the response carried it; None when it carried
+        none. ``stop_reason`` is the same value with "unknown" standing in for None.
     cost_source : CostSource
         Provenance of the ``usd`` value (A41 audit trail). Phase A.5:
           - "openrouter_response": pulled from ``response.usage.cost`` (preferred
@@ -172,6 +175,18 @@ class SubjectResponse:
     model: str
     stop_reason: str
     cost_source: CostSource = "local_estimate"
+    raw_stop_reason: str | None = None
+
+    @property
+    def reported_stop_reason(self) -> str | None:
+        """The stop reason the provider reported, or None when it reported none.
+
+        A response built without ``raw_stop_reason`` falls back to ``stop_reason``,
+        reading its "unknown" placeholder as none reported.
+        """
+        if self.raw_stop_reason is not None:
+            return self.raw_stop_reason
+        return None if self.stop_reason == "unknown" else self.stop_reason
 
 
 # ---------------------------------------------------------------------------
@@ -539,6 +554,7 @@ class AnthropicSubjectClient:
             usd=usd,
             model=response.model,
             stop_reason=response.stop_reason or "unknown",
+            raw_stop_reason=response.stop_reason or None,
         )
 
     def warmup_shared_prefix(
@@ -739,7 +755,8 @@ class OpenAISubjectClient:
             )
             cost_source = "local_estimate"
 
-        stop_reason = getattr(response.choices[0], "finish_reason", None) or "unknown"
+        raw_stop_reason = getattr(response.choices[0], "finish_reason", None) or None
+        stop_reason = raw_stop_reason or "unknown"
 
         return SubjectResponse(
             output_text=output_text,
@@ -751,6 +768,7 @@ class OpenAISubjectClient:
             model=response.model,
             stop_reason=stop_reason,
             cost_source=cost_source,
+            raw_stop_reason=raw_stop_reason,
         )
 
     def warmup_shared_prefix(

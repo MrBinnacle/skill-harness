@@ -205,8 +205,9 @@ def insert_arm_sample(conn: sqlite3.Connection, sample: ArmSampleWrite) -> None:
         INSERT INTO arm_samples
             (sample_id, run_id, arm, sample_index, subject_model, subject_seed,
              output_text, output_sha256, sampled_at, input_tokens,
-             cache_read_input_tokens, cache_creation_input_tokens, output_tokens, usd)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             cache_read_input_tokens, cache_creation_input_tokens, output_tokens, usd,
+             requested_model, served_model, stop_reason, admission)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             sample.sample_id,
@@ -223,6 +224,10 @@ def insert_arm_sample(conn: sqlite3.Connection, sample: ArmSampleWrite) -> None:
             sample.cache_creation_input_tokens,
             sample.output_tokens,
             sample.usd,
+            sample.requested_model,
+            sample.served_model,
+            sample.stop_reason,
+            sample.admission,
         ),
     )
 

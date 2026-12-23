@@ -29,7 +29,7 @@ from skill_harness.storage.models import SampleWrite
 
 
 def insert_sample(conn: sqlite3.Connection, sample: SampleWrite) -> None:
-    """Insert a new sample row (A40 sample_index + A41 cost + 0500 pin columns)."""
+    """Insert a new sample row (A40 index, A41 cost, 0500 pin, 1400 response facts)."""
     conn.execute(
         """
         INSERT INTO samples (
@@ -37,8 +37,9 @@ def insert_sample(conn: sqlite3.Connection, sample: SampleWrite) -> None:
             subject_model, subject_seed, output_text, output_sha256, sampled_at,
             sample_index, input_tokens, cache_read_input_tokens,
             cache_creation_input_tokens, output_tokens, usd,
-            harness_pin_json, harness_pin_fingerprint
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            harness_pin_json, harness_pin_fingerprint,
+            requested_model, served_model, stop_reason, admission
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             sample.sample_id,
@@ -58,6 +59,10 @@ def insert_sample(conn: sqlite3.Connection, sample: SampleWrite) -> None:
             sample.usd,
             sample.harness_pin_json,
             sample.harness_pin_fingerprint,
+            sample.requested_model,
+            sample.served_model,
+            sample.stop_reason,
+            sample.admission,
         ),
     )
 
