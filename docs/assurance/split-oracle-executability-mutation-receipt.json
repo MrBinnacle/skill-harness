@@ -7,7 +7,7 @@
         "module_file": "<temporary worktree root>/M-S1/src/skill_harness/subject/ingest.py",
         "source_digest": "7bb377fd42dd98c99bbc32e3ef09f745dd482c7f3ccdc288a7048b0b59433dc2",
         "tests_collected": 4,
-        "worktree_head": "0d06b05189a0551dfce08785fe9f135b0506e108"
+        "worktree_head": "14e4b7ff3600db5af88ab902ace824365cac7c6e"
       },
       "description": "remove the write-path split check: a Pi sample named for the split oracle with one score writes again",
       "killing_assertions": [
@@ -23,7 +23,7 @@
         "module_file": "<temporary worktree root>/M-S1/src/skill_harness/subject/ingest.py",
         "source_digest": "7fe6f9b8c2326471ce9f763e4aec32e77bd79ce52b305cb3c29e0ce03814d4dc",
         "tests_collected": 4,
-        "worktree_head": "0d06b05189a0551dfce08785fe9f135b0506e108"
+        "worktree_head": "14e4b7ff3600db5af88ab902ace824365cac7c6e"
       },
       "mutant_id": "M-S1",
       "notes": [],
@@ -40,7 +40,7 @@
         "module_file": "<temporary worktree root>/M-S2/src/skill_harness/subject/ingest.py",
         "source_digest": "7bb377fd42dd98c99bbc32e3ef09f745dd482c7f3ccdc288a7048b0b59433dc2",
         "tests_collected": 4,
-        "worktree_head": "0d06b05189a0551dfce08785fe9f135b0506e108"
+        "worktree_head": "14e4b7ff3600db5af88ab902ace824365cac7c6e"
       },
       "description": "require only the invariant score: a sample missing the completion score writes",
       "killing_assertions": [
@@ -53,7 +53,7 @@
         "module_file": "<temporary worktree root>/M-S2/src/skill_harness/subject/ingest.py",
         "source_digest": "faf4f506fac44253fbb794a55190571fdc6e424fda0ae97280d0fb3b5fc4dff7",
         "tests_collected": 4,
-        "worktree_head": "0d06b05189a0551dfce08785fe9f135b0506e108"
+        "worktree_head": "14e4b7ff3600db5af88ab902ace824365cac7c6e"
       },
       "mutant_id": "M-S2",
       "notes": [],
@@ -70,7 +70,7 @@
         "module_file": "<temporary worktree root>/M-S8/src/skill_harness/subject/ingest.py",
         "source_digest": "7bb377fd42dd98c99bbc32e3ef09f745dd482c7f3ccdc288a7048b0b59433dc2",
         "tests_collected": 1,
-        "worktree_head": "0d06b05189a0551dfce08785fe9f135b0506e108"
+        "worktree_head": "14e4b7ff3600db5af88ab902ace824365cac7c6e"
       },
       "description": "check only the Null arm: a Full-arm epoch missing a split score writes",
       "killing_assertions": [
@@ -83,7 +83,7 @@
         "module_file": "<temporary worktree root>/M-S8/src/skill_harness/subject/ingest.py",
         "source_digest": "c0613dfba00851a3720506df0494c339e4cfe412d40dd21163b262ba65821cc7",
         "tests_collected": 1,
-        "worktree_head": "0d06b05189a0551dfce08785fe9f135b0506e108"
+        "worktree_head": "14e4b7ff3600db5af88ab902ace824365cac7c6e"
       },
       "mutant_id": "M-S8",
       "notes": [],
@@ -100,7 +100,7 @@
         "module_file": "<temporary worktree root>/M-S3/src/skill_harness/subject/inspect_adapter.py",
         "source_digest": "4d0ab4000c14b15d521cc089feb58a955e37b4f16e87105ad4b2fff8bd0722da",
         "tests_collected": 1,
-        "worktree_head": "0d06b05189a0551dfce08785fe9f135b0506e108"
+        "worktree_head": "14e4b7ff3600db5af88ab902ace824365cac7c6e"
       },
       "description": "attach only the invariant scorer in split mode, as before #611",
       "killing_assertions": [
@@ -113,7 +113,7 @@
         "module_file": "<temporary worktree root>/M-S3/src/skill_harness/subject/inspect_adapter.py",
         "source_digest": "3c202acfa1ef7f7a9cdce5c604d93a6de22d1bc7d2dcaf17f37b29140e696f57",
         "tests_collected": 1,
-        "worktree_head": "0d06b05189a0551dfce08785fe9f135b0506e108"
+        "worktree_head": "14e4b7ff3600db5af88ab902ace824365cac7c6e"
       },
       "mutant_id": "M-S3",
       "notes": [],
@@ -130,7 +130,7 @@
         "module_file": "<temporary worktree root>/M-S4/src/skill_harness/subject/inspect_adapter.py",
         "source_digest": "4d0ab4000c14b15d521cc089feb58a955e37b4f16e87105ad4b2fff8bd0722da",
         "tests_collected": 2,
-        "worktree_head": "0d06b05189a0551dfce08785fe9f135b0506e108"
+        "worktree_head": "14e4b7ff3600db5af88ab902ace824365cac7c6e"
       },
       "description": "drop the completion_arg binding: split mode builds without a completion command",
       "killing_assertions": [
@@ -144,7 +144,7 @@
         "module_file": "<temporary worktree root>/M-S4/src/skill_harness/subject/inspect_adapter.py",
         "source_digest": "7590ff21dbd610a249d298d5f7bc3530b3df86f0bb7a1b94a0ef244a26bd999a",
         "tests_collected": 2,
-        "worktree_head": "0d06b05189a0551dfce08785fe9f135b0506e108"
+        "worktree_head": "14e4b7ff3600db5af88ab902ace824365cac7c6e"
       },
       "mutant_id": "M-S4",
       "notes": [],
@@ -161,7 +161,7 @@
         "module_file": "<temporary worktree root>/M-S5/src/skill_harness/subject/inspect_adapter.py",
         "source_digest": "4d0ab4000c14b15d521cc089feb58a955e37b4f16e87105ad4b2fff8bd0722da",
         "tests_collected": 1,
-        "worktree_head": "0d06b05189a0551dfce08785fe9f135b0506e108"
+        "worktree_head": "14e4b7ff3600db5af88ab902ace824365cac7c6e"
       },
       "description": "drop completion_arg from the NUL-byte check",
       "killing_assertions": [
@@ -174,7 +174,7 @@
         "module_file": "<temporary worktree root>/M-S5/src/skill_harness/subject/inspect_adapter.py",
         "source_digest": "c5f49854c91af893977448971c2e446ec359b5d6aba5b061166071747d1daf52",
         "tests_collected": 1,
-        "worktree_head": "0d06b05189a0551dfce08785fe9f135b0506e108"
+        "worktree_head": "14e4b7ff3600db5af88ab902ace824365cac7c6e"
       },
       "mutant_id": "M-S5",
       "notes": [],
@@ -189,9 +189,9 @@
         "baseline_passes": true,
         "exit_code": 0,
         "module_file": "<temporary worktree root>/M-S6/src/skill_harness/subject/paired_launch.py",
-        "source_digest": "0c02014d3344a208c0d1b80a0fa01af16d78a0bd744f342a6dc479b2fe93c7aa",
+        "source_digest": "0da62602f4d9613a8b3d6c7da51cf94bcb737db68793fab621a97abeaec74409",
         "tests_collected": 2,
-        "worktree_head": "0d06b05189a0551dfce08785fe9f135b0506e108"
+        "worktree_head": "14e4b7ff3600db5af88ab902ace824365cac7c6e"
       },
       "description": "remove the outcome_type / split-oracle binding from preflight",
       "killing_assertions": [
@@ -203,9 +203,9 @@
         "digests_differ": true,
         "exit_code": 1,
         "module_file": "<temporary worktree root>/M-S6/src/skill_harness/subject/paired_launch.py",
-        "source_digest": "da4f12c8de6d8bc7ccd3f69318ee288585954a4e15d470ecf13e56f6f5ac66a1",
+        "source_digest": "80c2aa3c3377735c494eb08f68849fedd524ee9ff18db0ee1cc7fc911d7e36be",
         "tests_collected": 2,
-        "worktree_head": "0d06b05189a0551dfce08785fe9f135b0506e108"
+        "worktree_head": "14e4b7ff3600db5af88ab902ace824365cac7c6e"
       },
       "mutant_id": "M-S6",
       "notes": [],
@@ -220,9 +220,9 @@
         "baseline_passes": true,
         "exit_code": 0,
         "module_file": "<temporary worktree root>/M-S7/src/skill_harness/subject/paired_launch.py",
-        "source_digest": "0c02014d3344a208c0d1b80a0fa01af16d78a0bd744f342a6dc479b2fe93c7aa",
+        "source_digest": "0da62602f4d9613a8b3d6c7da51cf94bcb737db68793fab621a97abeaec74409",
         "tests_collected": 1,
-        "worktree_head": "0d06b05189a0551dfce08785fe9f135b0506e108"
+        "worktree_head": "14e4b7ff3600db5af88ab902ace824365cac7c6e"
       },
       "description": "remove the hazard-field refusal for an invariant record from preflight",
       "killing_assertions": [
@@ -233,9 +233,9 @@
         "digests_differ": true,
         "exit_code": 1,
         "module_file": "<temporary worktree root>/M-S7/src/skill_harness/subject/paired_launch.py",
-        "source_digest": "5ccc10addfa8fbb29fe0eff6bdcf4ee53d17d990fd755c8a59840c3ad5e34eb8",
+        "source_digest": "da7f07bcd1071dbf888dd59dcb18fb050a02b0a92fa310cd6d83763d86670dde",
         "tests_collected": 1,
-        "worktree_head": "0d06b05189a0551dfce08785fe9f135b0506e108"
+        "worktree_head": "14e4b7ff3600db5af88ab902ace824365cac7c6e"
       },
       "mutant_id": "M-S7",
       "notes": [],
@@ -250,9 +250,9 @@
         "baseline_passes": true,
         "exit_code": 0,
         "module_file": "<temporary worktree root>/M-S9/src/skill_harness/subject/pi/runner.py",
-        "source_digest": "cdfc408c3bd5c6a906179a9e7916a8a0a6eaea86ed22a98853d8d32dba7819b7",
+        "source_digest": "ad4a9cc0b005e3800cc0785784f8382dd016ad410670faae7a778610d4294e8f",
         "tests_collected": 2,
-        "worktree_head": "0d06b05189a0551dfce08785fe9f135b0506e108"
+        "worktree_head": "14e4b7ff3600db5af88ab902ace824365cac7c6e"
       },
       "description": "remove the Pi pre-spend split-oracle refusal: the run spends every epoch before the write path refuses it",
       "killing_assertions": [
@@ -264,9 +264,9 @@
         "digests_differ": true,
         "exit_code": 1,
         "module_file": "<temporary worktree root>/M-S9/src/skill_harness/subject/pi/runner.py",
-        "source_digest": "2bb1d5d417a28a200467f194487b427a743c59e577d15a70a35014aa559fbd44",
+        "source_digest": "04266325231354583f351f06d567fdc29de9e25c89caa876f8a302a55f1c9f7f",
         "tests_collected": 2,
-        "worktree_head": "0d06b05189a0551dfce08785fe9f135b0506e108"
+        "worktree_head": "14e4b7ff3600db5af88ab902ace824365cac7c6e"
       },
       "mutant_id": "M-S9",
       "notes": [],
@@ -281,9 +281,9 @@
         "baseline_passes": true,
         "exit_code": 0,
         "module_file": "<temporary worktree root>/M-S10/src/skill_harness/subject/pi/runner.py",
-        "source_digest": "cdfc408c3bd5c6a906179a9e7916a8a0a6eaea86ed22a98853d8d32dba7819b7",
+        "source_digest": "ad4a9cc0b005e3800cc0785784f8382dd016ad410670faae7a778610d4294e8f",
         "tests_collected": 2,
-        "worktree_head": "0d06b05189a0551dfce08785fe9f135b0506e108"
+        "worktree_head": "14e4b7ff3600db5af88ab902ace824365cac7c6e"
       },
       "description": "run the runtime probe before the Pi split-oracle refusal: a subprocess runs before the gate refuses",
       "killing_assertions": [
@@ -295,9 +295,9 @@
         "digests_differ": true,
         "exit_code": 1,
         "module_file": "<temporary worktree root>/M-S10/src/skill_harness/subject/pi/runner.py",
-        "source_digest": "3f475994637aa2635c2fe4630bb107552a002aaf08fa1d1f1a76f635c0bff2d7",
+        "source_digest": "6da9807aa749dc1f8a2447d00a218aff83cef4f9aeffc114ea76b543e9697c19",
         "tests_collected": 2,
-        "worktree_head": "0d06b05189a0551dfce08785fe9f135b0506e108"
+        "worktree_head": "14e4b7ff3600db5af88ab902ace824365cac7c6e"
       },
       "mutant_id": "M-S10",
       "notes": [],
@@ -308,27 +308,27 @@
       "verdict": "KILLED"
     }
   ],
-  "commit_under_test": "0d06b05189a0551dfce08785fe9f135b0506e108",
+  "commit_under_test": "14e4b7ff3600db5af88ab902ace824365cac7c6e",
   "commit_under_test_is_informational": "A rebase rewrites this and later commits move HEAD past it. The authoritative pin is target_digests; currency is checked against those.",
   "production_tree_digest_after": {
     "src/skill_harness/subject/ingest.py": "7bb377fd42dd98c99bbc32e3ef09f745dd482c7f3ccdc288a7048b0b59433dc2",
     "src/skill_harness/subject/inspect_adapter.py": "4d0ab4000c14b15d521cc089feb58a955e37b4f16e87105ad4b2fff8bd0722da",
-    "src/skill_harness/subject/paired_launch.py": "0c02014d3344a208c0d1b80a0fa01af16d78a0bd744f342a6dc479b2fe93c7aa",
-    "src/skill_harness/subject/pi/runner.py": "cdfc408c3bd5c6a906179a9e7916a8a0a6eaea86ed22a98853d8d32dba7819b7"
+    "src/skill_harness/subject/paired_launch.py": "0da62602f4d9613a8b3d6c7da51cf94bcb737db68793fab621a97abeaec74409",
+    "src/skill_harness/subject/pi/runner.py": "ad4a9cc0b005e3800cc0785784f8382dd016ad410670faae7a778610d4294e8f"
   },
   "production_tree_digest_before": {
     "src/skill_harness/subject/ingest.py": "7bb377fd42dd98c99bbc32e3ef09f745dd482c7f3ccdc288a7048b0b59433dc2",
     "src/skill_harness/subject/inspect_adapter.py": "4d0ab4000c14b15d521cc089feb58a955e37b4f16e87105ad4b2fff8bd0722da",
-    "src/skill_harness/subject/paired_launch.py": "0c02014d3344a208c0d1b80a0fa01af16d78a0bd744f342a6dc479b2fe93c7aa",
-    "src/skill_harness/subject/pi/runner.py": "cdfc408c3bd5c6a906179a9e7916a8a0a6eaea86ed22a98853d8d32dba7819b7"
+    "src/skill_harness/subject/paired_launch.py": "0da62602f4d9613a8b3d6c7da51cf94bcb737db68793fab621a97abeaec74409",
+    "src/skill_harness/subject/pi/runner.py": "ad4a9cc0b005e3800cc0785784f8382dd016ad410670faae7a778610d4294e8f"
   },
   "production_tree_unchanged": true,
   "python": "3.13.18",
   "target_digests": {
     "src/skill_harness/subject/ingest.py": "7bb377fd42dd98c99bbc32e3ef09f745dd482c7f3ccdc288a7048b0b59433dc2",
     "src/skill_harness/subject/inspect_adapter.py": "4d0ab4000c14b15d521cc089feb58a955e37b4f16e87105ad4b2fff8bd0722da",
-    "src/skill_harness/subject/paired_launch.py": "0c02014d3344a208c0d1b80a0fa01af16d78a0bd744f342a6dc479b2fe93c7aa",
-    "src/skill_harness/subject/pi/runner.py": "cdfc408c3bd5c6a906179a9e7916a8a0a6eaea86ed22a98853d8d32dba7819b7"
+    "src/skill_harness/subject/paired_launch.py": "0da62602f4d9613a8b3d6c7da51cf94bcb737db68793fab621a97abeaec74409",
+    "src/skill_harness/subject/pi/runner.py": "ad4a9cc0b005e3800cc0785784f8382dd016ad410670faae7a778610d4294e8f"
   },
   "target_files": [
     "src/skill_harness/subject/ingest.py",
