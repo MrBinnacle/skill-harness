@@ -15,6 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`validate_oracle_command` and `validate_split_oracles` take `timeout_seconds` (#959).**
+  The limit for one oracle command was fixed at 10 seconds, shell start included. On a
+  loaded Windows host a Git Bash login shell alone can take longer, which failed a sound
+  check. The default is still 10 seconds; a caller that knows its host can raise it, and
+  a command that runs past the limit is still reported as a timeout with exit -1.
 - **`run process-read` counts named process assertions over stored traces (#612).**
   The outcome oracle reads only an epoch's final state, so a run where both arms
   pass says nothing about whether the skill changed what the agent did. The new

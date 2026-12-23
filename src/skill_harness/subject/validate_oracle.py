@@ -8,6 +8,10 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+# A login shell can start slowly on a loaded Windows host (#959: over 10 s for
+# the first Git Bash start), so a caller that knows its host may raise this.
+DEFAULT_TIMEOUT_SECONDS = 10.0
+
 
 @dataclass(frozen=True)
 class OracleValidationResult:
@@ -27,6 +31,8 @@ def validate_oracle_command(
     command: str,
     expected_exit: int,
     cwd: Path | None = None,
+    *,
+    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
 ) -> OracleValidationResult:
     """Validate a single oracle command produces the expected exit code.
 
@@ -38,6 +44,8 @@ def validate_oracle_command(
     :param command: The bash command to validate. Operator-authored only.
     :param expected_exit: The expected exit code (exact match required).
     :param cwd: Working directory for the command. Defaults to the process temp dir.
+    :param timeout_seconds: How long the command may run, shell start included.
+        A command still running then is reported as a timeout with exit -1.
     :returns: OracleValidationResult with pass/fail status.
     """
     bash = shutil.which("bash")
@@ -58,7 +66,7 @@ def validate_oracle_command(
             cwd=cwd or Path(tempfile.gettempdir()),
             capture_output=True,
             text=True,
-            timeout=10,
+            timeout=timeout_seconds,
             check=False,
         )
         actual_exit = result.returncode
@@ -70,7 +78,7 @@ def validate_oracle_command(
             actual_exit=-1,
             passed=False,
             stdout="",
-            stderr="timeout after 10s",
+            stderr=f"timeout after {timeout_seconds:g}s",
         )
 
     return OracleValidationResult(
@@ -88,6 +96,8 @@ def validate_split_oracles(
     invariant_command: str,
     completion_command: str,
     cwd: Path | None = None,
+    *,
+    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
 ) -> list[OracleValidationResult]:
     """Run each command once, expecting exit zero for both in the supplied state.
 
@@ -97,6 +107,7 @@ def validate_split_oracles(
     :param invariant_command: The invariant oracle bash command.
     :param completion_command: The completion oracle bash command.
     :param cwd: Working directory for the commands.
+    :param timeout_seconds: The limit for each command separately.
     :returns: List of validation results.
     """
     results: list[OracleValidationResult] = []
@@ -107,6 +118,7 @@ def validate_split_oracles(
             invariant_command,
             expected_exit=0,
             cwd=cwd,
+            timeout_seconds=timeout_seconds,
         )
     )
 
@@ -116,6 +128,7 @@ def validate_split_oracles(
             completion_command,
             expected_exit=0,
             cwd=cwd,
+            timeout_seconds=timeout_seconds,
         )
     )
 
