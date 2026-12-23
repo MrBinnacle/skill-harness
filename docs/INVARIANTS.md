@@ -59,8 +59,11 @@ exists: `run evaluate-skill` opens the evidence database read-only through
 opt-out; `run evaluate-paired` declares neither flag and makes no writes and no API calls;
 `run process-read` reads stored `.eval` logs and an assertion file, declares neither flag, and
 makes no writes and no API calls.
-`skill init` is gated differently again — clause extraction is a model call in both modes,
-and `--execute` decides only whether the result is persisted.
+`skill init` is gated by two flags, because its model call and its write are separate acts.
+Clause extraction is one paid model call, and it is made only with `--call-model`; `--execute`
+decides only whether the result is persisted, and is refused without `--call-model`. With
+neither flag it makes no call and writes nothing. Until 2026-12-23 the extraction call was made
+in both modes with no flag of its own, which this section described but did not gate.
 
 Stated this way because the previous wording ("every `run` subcommand ... defaults to
 dry-run") was false for two of the three, and the drift contract that pins this sentence was

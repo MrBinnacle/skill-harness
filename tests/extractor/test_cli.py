@@ -69,7 +69,7 @@ def test_skill_init_dry_run_exits_zero(mock_extract: Any, tmp_path: Path) -> Non
     mock_extract.return_value = _make_result()
     runner = CliRunner()
 
-    result = runner.invoke(cli, ["skill", "init", str(_skill_file(tmp_path))])
+    result = runner.invoke(cli, ["skill", "init", "--call-model", str(_skill_file(tmp_path))])
 
     assert result.exit_code == 0, result.output
 
@@ -79,7 +79,7 @@ def test_skill_init_dry_run_prints_summary(mock_extract: Any, tmp_path: Path) ->
     mock_extract.return_value = _make_result(n_clauses=5)
     runner = CliRunner()
 
-    result = runner.invoke(cli, ["skill", "init", str(_skill_file(tmp_path))])
+    result = runner.invoke(cli, ["skill", "init", "--call-model", str(_skill_file(tmp_path))])
 
     assert "5" in result.output or "clauses" in result.output.lower()
 
@@ -89,7 +89,7 @@ def test_skill_init_dry_run_shows_dry_run_message(mock_extract: Any, tmp_path: P
     mock_extract.return_value = _make_result()
     runner = CliRunner()
 
-    result = runner.invoke(cli, ["skill", "init", str(_skill_file(tmp_path))])
+    result = runner.invoke(cli, ["skill", "init", "--call-model", str(_skill_file(tmp_path))])
 
     # Should mention dry-run somewhere
     assert "dry" in result.output.lower() or "execute" in result.output.lower()
@@ -101,7 +101,7 @@ def test_skill_init_dry_run_calls_extract_with_no_conn(mock_extract: Any, tmp_pa
     mock_extract.return_value = _make_result()
     runner = CliRunner()
 
-    runner.invoke(cli, ["skill", "init", str(_skill_file(tmp_path))])
+    runner.invoke(cli, ["skill", "init", "--call-model", str(_skill_file(tmp_path))])
 
     mock_extract.assert_called_once()
     _, kwargs = mock_extract.call_args
@@ -130,7 +130,7 @@ def test_skill_init_execute_calls_extract_with_conn(
     skill_path = _skill_file(tmp_path)
     result = runner.invoke(
         cli,
-        ["skill", "init", "--execute", str(skill_path)],
+        ["skill", "init", "--call-model", "--execute", str(skill_path)],
     )
 
     assert result.exit_code == 0, result.output
@@ -149,7 +149,7 @@ def test_skill_init_malformed_exits_nonzero(mock_extract: Any, tmp_path: Path) -
     mock_extract.side_effect = MalformedSkillError("empty body")
     runner = CliRunner()
 
-    result = runner.invoke(cli, ["skill", "init", str(_skill_file(tmp_path))])
+    result = runner.invoke(cli, ["skill", "init", "--call-model", str(_skill_file(tmp_path))])
 
     assert result.exit_code != 0
 
@@ -159,7 +159,7 @@ def test_skill_init_claude_error_exits_nonzero(mock_extract: Any, tmp_path: Path
     mock_extract.side_effect = ExtractorClaudeError("API failure")
     runner = CliRunner()
 
-    result = runner.invoke(cli, ["skill", "init", str(_skill_file(tmp_path))])
+    result = runner.invoke(cli, ["skill", "init", "--call-model", str(_skill_file(tmp_path))])
 
     assert result.exit_code != 0
 
@@ -196,6 +196,7 @@ def test_skill_init_comparator_unspecified_exits_cleanly(
         [
             "skill",
             "init",
+            "--call-model",
             "--execute",
             str(_skill_file(tmp_path)),
             "--evidence-db",
@@ -367,3 +368,105 @@ def test_skill_clauses_legend_in_output(tmp_path: Path) -> None:
     assert "vacuity_flag" in output or "vacuity flag" in output
     # The legend must explain what these mean, not just name them
     assert "tier-1" in output or "tier 1" in output or "mechanical" in output
+
+
+# ---------------------------------------------------------------------------
+# skill init — consent to the paid extraction call (--call-model)
+# ---------------------------------------------------------------------------
+
+
+@patch("skill_harness.cli.main.extract_skill")
+def test_skill_init_without_call_model_makes_no_call_and_writes_nothing(
+    mock_extract: Any, tmp_path: Path, monkeypatch: Any
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    skill = _skill_file(tmp_path)
+    before = sorted(p.name for p in tmp_path.iterdir())
+
+    result = CliRunner().invoke(cli, ["skill", "init", str(skill)])
+
+    assert result.exit_code == 0, result.output
+    mock_extract.assert_not_called()
+    assert "NO MODEL CALL MADE" in result.output
+    assert "--call-model" in result.output
+    assert sorted(p.name for p in tmp_path.iterdir()) == before
+
+
+def test_skill_init_without_call_model_needs_no_api_key(tmp_path: Path, monkeypatch: Any) -> None:
+    """The real extractor is not patched: reaching it without a key would fail."""
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+
+    result = CliRunner().invoke(cli, ["skill", "init", str(_skill_file(tmp_path))])
+
+    assert result.exit_code == 0, result.output
+    assert "NO MODEL CALL MADE" in result.output
+
+
+@patch("skill_harness.cli.main.extract_skill")
+def test_skill_init_execute_alone_is_refused_before_any_database_exists(
+    mock_extract: Any, tmp_path: Path
+) -> None:
+    """Persisting is not consent to the call: --execute alone neither calls nor writes."""
+    evidence, runtime = tmp_path / "evidence.db", tmp_path / "runtime.db"
+
+    result = CliRunner().invoke(
+        cli,
+        [
+            "skill",
+            "init",
+            "--execute",
+            str(_skill_file(tmp_path)),
+            "--evidence-db",
+            str(evidence),
+            "--runtime-db",
+            str(runtime),
+        ],
+    )
+
+    assert result.exit_code == 2, result.output
+    mock_extract.assert_not_called()
+    assert "--call-model" in result.output
+    assert not evidence.exists() and not runtime.exists()
+
+
+@patch("skill_harness.cli.main.extract_skill")
+def test_skill_init_out_alone_is_refused_and_writes_no_file(
+    mock_extract: Any, tmp_path: Path
+) -> None:
+    out = tmp_path / "extraction.jsonl"
+
+    result = CliRunner().invoke(
+        cli, ["skill", "init", str(_skill_file(tmp_path)), "--out", str(out)]
+    )
+
+    assert result.exit_code == 2, result.output
+    mock_extract.assert_not_called()
+    assert not out.exists()
+
+
+@patch("skill_harness.cli.main.extract_skill")
+def test_skill_init_call_model_without_execute_extracts_and_persists_nothing(
+    mock_extract: Any, tmp_path: Path, monkeypatch: Any
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    mock_extract.return_value = _make_result()
+    skill = _skill_file(tmp_path)
+    before = sorted(p.name for p in tmp_path.iterdir())
+
+    result = CliRunner().invoke(cli, ["skill", "init", "--call-model", str(skill)])
+
+    assert result.exit_code == 0, result.output
+    mock_extract.assert_called_once()
+    assert mock_extract.call_args.kwargs.get("evidence_conn") is None
+    assert sorted(p.name for p in tmp_path.iterdir()) == before
+
+
+def test_skill_init_plan_reports_a_malformed_file_without_a_traceback(tmp_path: Path) -> None:
+    bad = tmp_path / "SKILL.md"
+    bad.write_text("---\nname: [unclosed\n---\nbody\n", encoding="utf-8")
+
+    result = CliRunner().invoke(cli, ["skill", "init", str(bad)])
+
+    assert "Traceback" not in result.output
+    assert result.exception is None or isinstance(result.exception, SystemExit)

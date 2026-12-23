@@ -46,6 +46,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking: `skill init` makes its model call only with `--call-model`.** Clause
+  extraction is a paid model call, and until now `skill init PATH` made it without any
+  flag: `--execute` decided only whether the result was saved. The invariant says a
+  model call takes an explicit opt-in, so the call now has its own flag. `skill init
+  PATH` makes no call and writes nothing, and reports what it would send. `--call-model`
+  extracts and prints; `--call-model --execute` extracts and persists. `--execute` or
+  `--out` without `--call-model` exits 2 before any database is created. Scripts that
+  ran `skill init PATH --execute` need `--call-model` added.
+
 - **The runtime database commits at `synchronous = FULL` (#917, ADR 0003).**
   `runtime.db` opened at `NORMAL`, so a committed cost-ledger or budget row could
   roll back on power loss or an OS crash. `open_db` now sets `FULL` on every
