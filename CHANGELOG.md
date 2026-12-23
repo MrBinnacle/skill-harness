@@ -106,6 +106,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The paired lane keeps each sample's reported model and stop reason (#966).**
+  `parse_eval_log` read neither from an Inspect log, so a truncated paired sample
+  was stored like a finished one and the dated snapshot that answered was lost. New
+  ingests store the requested model, the model the sample's output reported and its
+  stop reason on the `samples` row, unchanged; a value the log did not carry is
+  NULL. This lane applies no admission rule, so `admission` stays NULL and no
+  verdict changes. Stored rows and frozen logs are not touched. Pi-lane rows record
+  the requested model only. The oracle metric identity moves to 0.5.3 because the module
+  hash pins every byte of `subject/ingest.py`; a store audited at 0.5.2 needs
+  `skill-harness audit-metric` once before its next paired ingest.
+
 - **A crash can no longer turn a refused subject response into an accepted sample
   (#966).** The refusal of a response with another served model or an unusable stop
   reason was raised after its sample row had committed, and nothing on the row
