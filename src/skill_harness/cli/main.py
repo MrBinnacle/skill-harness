@@ -391,9 +391,8 @@ def skill_audit(
     factor = report.standing_cost_calibration_factor
     if report.standing_cost_raw is None:
         _console().print(
-            "  Standing cost (mechanical): [yellow]UNMEASURED[/] — frontmatter could not"
-            " be parsed well enough to count the router listing line"
-            " (see standing-cost-unparseable)."
+            "  Standing cost (mechanical): [yellow]UNMEASURED[/] — the router listing"
+            " line could not be counted (see the WARN finding above)."
         )
     else:
         _console().print(
@@ -406,7 +405,8 @@ def skill_audit(
         )
     if report.fired_cost_raw is None:
         _console().print(
-            "  Fired cost (mechanical): [yellow]UNMEASURED[/] — skill body could not be tokenized."
+            "  Fired cost (mechanical): [yellow]UNMEASURED[/] — skill body could not be"
+            " tokenized (see the WARN finding above)."
         )
     else:
         _console().print(
@@ -418,8 +418,8 @@ def skill_audit(
     if report.aux_cost_raw is None:
         _console().print(
             "  Aux cost (mechanical): [yellow]UNMEASURED[/] — progressive-disclosure"
-            " documentation beside the skill could not be read"
-            " (see aux-cost-unreadable)."
+            " documentation beside the skill could not be counted"
+            " (see the WARN finding above)."
         )
     else:
         _console().print(
@@ -809,10 +809,7 @@ def run_ablation(
     if not execute:
         # DRY-RUN: no writable DB conn, no migration-apply, no client, no API key (A51 ratified)
         # MAY open evidence.db READ-ONLY to enumerate imported clauses (A51 micro-council ruling)
-        # Only pass evidence_db if the file actually exists (avoids misleading "not imported"
-        # error when the DB simply hasn't been created yet in a fresh checkout).
-        effective_evidence_db = evidence_db if evidence_db.exists() else None
-        _cmd_dry_run(skill_id, clause_id, max_usd, daily_cap, evidence_db=effective_evidence_db)
+        _cmd_dry_run(skill_id, clause_id, max_usd, daily_cap, evidence_db=evidence_db)
         return
 
     # EXECUTE path — ratification preflight first (#47 mechanical binding,
@@ -948,9 +945,11 @@ def _cmd_dry_run(
     # Zero-state (non-conditional): DB missing or skill not imported → clean message.
     db_conn: sqlite3.Connection | None = None
     clause_rows: list[dict[str, Any]] = []
-    not_imported = False
+    # No evidence DB on disk is the fresh-install case: nothing about this skill
+    # is known, so it is reported as not imported, never as a testable clause.
+    not_imported = evidence_db is None or not evidence_db.exists()
 
-    if evidence_db is not None:
+    if evidence_db is not None and not not_imported:
         try:
             db_conn = open_evidence_readonly(evidence_db)
         except BootstrapError:
@@ -992,15 +991,29 @@ def _cmd_dry_run(
             db_conn.close()
 
     if not_imported:
-        # Skill not imported: DB missing or BootstrapError (zero-state default, non-conditional)
-        _console().print(
-            f"\n[yellow]skill not imported — run 'skill init <path>' first[/]"
-            f"\n[dim]  (evidence.db not found or skill_id {skill_id!r} not present)[/]"
+        # Zero-state default (non-conditional): no usable evidence DB. The
+        # schedule printed above is the generic plan for any skill, so say so
+        # and name the real prerequisite instead of projecting a testable row.
+        where = "(none)" if evidence_db is None else str(evidence_db)
+        table.add_row(
+            "(all)" if clause_id is None else _sanitize_clause_text(clause_id),
+            "—",
+            "Full / Ablated_k / Null",
+            f"{N_MIN}..{N_MAX}",
+            "unmeasured",
+            "NOT-IMPORTED",
         )
+        _console().print(table)
         _console().print(
-            "\n[bold yellow]NO CALLS MADE — re-run with --execute[/]\n"
-            "[dim]Use 'skill clauses <skill_id>' to inspect per-clause detail.[/]"
+            f"\n[yellow]skill not imported[/] — no readable evidence DB at "
+            f"{_sanitize_clause_text(where, max_len=None)}, so the clauses, axes and "
+            f"falsifying cases of {_sanitize_clause_text(skill_id, max_len=None)!r} are "
+            "unknown. The schedule above applies to any skill; it does not say this one "
+            "is testable."
+            "\n[dim]  Import with 'skill init <path>', which calls a model (API key, "
+            "spend). 'skill audit <path>' is the offline check.[/]"
         )
+        _console().print("\n[bold yellow]NO CALLS MADE — import the skill before --execute[/]")
         return
 
     if clause_rows:
@@ -1014,21 +1027,11 @@ def _cmd_dry_run(
                 "~0.55",
                 status,
             )
-    elif evidence_db is not None:
+    else:
         # DB found but no clauses: skill may have been imported with no clauses
         _console().print(
             f"\n[yellow]No clauses found for skill {skill_id!r}. "
             "Run 'skill init <path>' to import.[/]"
-        )
-    else:
-        # No --evidence-db provided: generic projection row
-        table.add_row(
-            "(all)" if clause_id is None else clause_id,
-            "—",
-            "Full / Ablated_k / Null",
-            f"{N_MIN}..{N_MAX}",
-            "~0.55",
-            "TESTABLE",
         )
 
     _console().print(table)

@@ -101,6 +101,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Four first-use defects reported against the published 0.4.0 package (2026-12-22).**
+  A reader installed 0.4.0 into a fresh Python 3.12 environment and audited a
+  third-party skill. Each defect reproduced on `main` and now has a test that
+  failed before its fix (`tests/test_first_use_defects.py`).
+  - `skill audit` crashed with a traceback and exit 1 when the tokenizer cache was
+    empty and the network was unreachable. tiktoken downloads the public
+    `cl100k_base` vocabulary on first use. The audit now records standing, fired
+    and aux cost as `UNMEASURED` under one `tokenizer-unavailable` warning that
+    names the prerequisite, and exits 0 (1 with `--strict`). The README no longer
+    says the audit touches no network.
+  - The `windows-paths` check reported Graphviz label escapes such as
+    `"RED\nWrite failing test"` inside a `dot` code fence as Windows paths, so
+    `--strict` failed a clean skill. Those escapes are now ignored inside DOT
+    fences. A real backslash path is still reported, inside a DOT fence too.
+  - `run ablation` dry-run printed a `TESTABLE` row and a `~0.55` interval for a
+    skill that was never imported, including when `--evidence-db` named a file
+    that does not exist. The row now reads `NOT-IMPORTED` with an `unmeasured`
+    interval, followed by the database path it looked for and the fact that
+    importing calls a model. The closing line is `NO CALLS MADE — import the skill
+    before --execute`.
+  - A backslash path inside a Graphviz comment in a `dot` fence is reported.
+    Label escapes are ignored only inside a quoted DOT string, and a string
+    with a drive prefix, a file extension after a backslash, or two
+    backslashes joined with no space is still reported as a path. When escapes were ignored, the audit says so in an
+    `INFO` finding, `dot-label-escapes-assumed`.
+  - A quoted frontmatter key (`"disable-model-invocation": true`) is read as
+    the same key as its plain spelling. When a top-level frontmatter line
+    cannot be split into key and value and the flag was not found, standing
+    cost is `UNMEASURED` under `disable-model-invocation-ambiguous`.
+  - Frontmatter that means the same thing in YAML produced different standing
+    costs: 10 tokens plain, 11 with the description quoted, 13 with a trailing
+    comment, and a `disable-model-invocation: true # note` skill was counted as
+    listed. The audit now decodes single-line YAML scalars (quotes, escapes,
+    trailing comments) before counting, so equivalent frontmatter gives one
+    number. A value it cannot decode with certainty, including a description
+    continued on an indented line and a quoted `"true"` flag, returns
+    `UNMEASURED` with a named warning. `ParsedSkill.frontmatter` and the stored
+    `raw_frontmatter` are unchanged. A quoted `name` no longer fails `name-charset`.
+
 - **`skill init` refuses a clause extraction that stopped early.** A response whose stop
   reason was not `tool_use` could still carry a well-formed `extract_clauses` call, and
   its possibly incomplete clause list was accepted. Any other stop reason, a missing one
