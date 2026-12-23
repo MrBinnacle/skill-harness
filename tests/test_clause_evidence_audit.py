@@ -209,7 +209,7 @@ def test_audit_without_extraction_adds_no_extraction_line(tmp_path: Path) -> Non
     assert result.exit_code == 0, result.output
     section = _clause_evidence_section(result.output)
     assert "Clause evidence: UNMEASURED (no_extraction:" in section
-    assert "skill init --out" in section
+    assert "skill init --call-model --out" in section
     assert section.count("Clause evidence:") == 1
 
 

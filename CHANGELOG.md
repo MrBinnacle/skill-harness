@@ -47,7 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Breaking: `skill init` makes its model call only with `--call-model`.** Clause
-  extraction is a paid model call, and until now `skill init PATH` made it without any
+  extraction is a paid model call (one request, with one retry on a malformed reply), and
+  until now `skill init PATH` made it without any
   flag: `--execute` decided only whether the result was saved. The invariant says a
   model call takes an explicit opt-in, so the call now has its own flag. `skill init
   PATH` makes no call and writes nothing, and reports what it would send. `--call-model`

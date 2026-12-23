@@ -470,3 +470,14 @@ def test_skill_init_plan_reports_a_malformed_file_without_a_traceback(tmp_path: 
 
     assert "Traceback" not in result.output
     assert result.exception is None or isinstance(result.exception, SystemExit)
+
+
+def test_skill_init_plan_and_help_do_not_promise_a_single_request(tmp_path: Path) -> None:
+    """The extractor retries once on a malformed reply, so "one call" would be false."""
+    plan = CliRunner().invoke(cli, ["skill", "init", str(_skill_file(tmp_path))])
+    help_text = CliRunner().invoke(cli, ["skill", "init", "--help"])
+
+    for output in (plan.output, help_text.output):
+        flat = " ".join(output.split())
+        assert "one paid model call" not in flat
+        assert "repeated once" in flat

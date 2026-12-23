@@ -543,7 +543,7 @@ LIVE_ROWS: tuple[LiveRow, ...] = (
             ),
             RegisteredText(
                 "README.md",
-                "`skill init` makes its one model call only with `--call-model`",
+                "`skill init` calls a model only with `--call-model`",
             ),
             RegisteredText(
                 "docs/INVARIANTS.md",

@@ -17,7 +17,7 @@ to `skill init`:
 ```powershell
 $py = ".venv\Scripts\python.exe"
 $env:PYTHONPATH = "src"
-& $py -m skill_harness skill init "$env:USERPROFILE\.claude\skills\bayesian-eval-discipline\SKILL.md" --execute
+& $py -m skill_harness skill init "$env:USERPROFILE\.claude\skills\bayesian-eval-discipline\SKILL.md" --call-model --execute
 ```
 
 ## If the skill is not installed

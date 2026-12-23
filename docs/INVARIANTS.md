@@ -60,7 +60,8 @@ opt-out; `run evaluate-paired` declares neither flag and makes no writes and no 
 `run process-read` reads stored `.eval` logs and an assertion file, declares neither flag, and
 makes no writes and no API calls.
 `skill init` is gated by two flags, because its model call and its write are separate acts.
-Clause extraction is one paid model call, and it is made only with `--call-model`; `--execute`
+Clause extraction is a paid model call (one request, repeated once if the reply's `clauses`
+field comes back malformed), and it is made only with `--call-model`; `--execute`
 decides only whether the result is persisted, and is refused without `--call-model`. With
 neither flag it makes no call and writes nothing. Until 2026-12-23 the extraction call was made
 in both modes with no flag of its own, which this section described but did not gate.

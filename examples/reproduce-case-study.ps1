@@ -67,7 +67,7 @@ accepts either key the same way.
 }
 
 Write-Host "==> skill init (extracting clauses from $SkillPath)"
-& $py -m skill_harness skill init $SkillPath --execute --evidence-db $EvidenceDb --runtime-db $RuntimeDb
+& $py -m skill_harness skill init $SkillPath --call-model --execute --evidence-db $EvidenceDb --runtime-db $RuntimeDb
 if ($LASTEXITCODE -ne 0) { Write-Error "skill init failed"; exit 1 }
 
 # Retrieve the skill_id from the evidence DB

@@ -147,7 +147,8 @@ def skill() -> None:
     is_flag=True,
     default=False,
     help=(
-        "Consent to the paid clause-extraction model call. Without it no call is made "
+        "Consent to the paid clause-extraction model call (one request, repeated once "
+        "if the reply is malformed). Without it no call is made "
         "and nothing is written; the command only reports what it would send."
     ),
 )
@@ -194,7 +195,8 @@ def skill_init(
 ) -> None:
     """Import a skill artifact and extract atomic clauses.
 
-    Extraction is one paid model call, so it needs --call-model. Without that
+    Extraction is a paid model call (one request, repeated once if the reply
+    is malformed), so it needs --call-model. Without that
     flag the command reads PATH, makes no call, writes nothing, and reports
     what it would send.
 
@@ -258,11 +260,13 @@ def _print_extraction_plan(path: Path) -> None:
         f"[bold]{_sanitize_clause_text(parsed.name, max_len=None)}[/] "
         f"({parsed.source_sha256[:12]}…)"
     )
-    _console().print(f"  source: {parsed.source_path}")
+    _console().print(
+        f"  source: {parsed.source_path}", markup=False, highlight=False, soft_wrap=True
+    )
     _console().print(f"  body:   {len(parsed.body)} characters would be sent")
     _console().print(
-        "\nClause extraction is one paid model call (API key, spend). Nothing was "
-        "called and nothing was written."
+        "\nClause extraction is a paid model call (API key, spend): one request, "
+        "repeated once if the reply is malformed. Nothing was called and nothing was written."
         "\n  --call-model             extract and print the clauses, no DB writes"
         "\n  --call-model --execute   extract and persist to the evidence DB"
         "\n[dim]  'skill audit <path>' is the offline check and never calls a model.[/]"
@@ -356,7 +360,7 @@ extraction output (skill init --out) and render via skill audit --extraction."""
     type=click.Path(path_type=Path),
     default=None,
     help=(
-        "JSONL from skill init --out; join on source_sha256 for clause evidence "
+        "JSONL from skill init --call-model --out; join on source_sha256 for clause evidence "
         "(zero-power; no DB)."
     ),
 )
