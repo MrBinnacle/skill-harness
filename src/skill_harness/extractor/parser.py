@@ -131,7 +131,9 @@ def _decode_frontmatter(fm_block: str) -> tuple[dict[str, YamlScalar | None], in
     for line in fm_block.splitlines():
         if not line.strip() or line.lstrip().startswith("#"):
             continue
-        if line[0].isspace():
+        # An indented line continues the key above it. So does an unindented
+        # ``- item``: YAML allows a block list at its key's own indent.
+        if line[0].isspace() or (last_key is not None and (line == "-" or line[:2] == "- ")):
             if last_key is not None:
                 scalars[last_key] = None
             continue

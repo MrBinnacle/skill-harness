@@ -405,3 +405,22 @@ def test_label_line_break_is_not_reported_and_the_assumption_is_stated(
     # "stay\ngreen" and a path "logs\run" have the same shape. The audit reads
     # it as a line break and says so in an info finding.
     assert _audit_dot_label(tmp_path, label) == [("info", "dot-label-escapes-assumed")]
+
+
+@pytest.mark.parametrize("indent", ["", "  "])
+@pytest.mark.parametrize("flag", [None, "true", "false"])
+@pytest.mark.parametrize("list_last", [True, False])
+def test_block_list_indent_does_not_change_standing_cost(
+    tmp_path: Path, indent: str, flag: str | None, list_last: bool
+) -> None:
+    listed = _standing_with_flag(tmp_path, "disable-model-invocation", "false", 2)
+    block = f"allowed-tools:\n{indent}- Read\n{indent}-\n{indent}- Bash"
+    flag_line = [] if flag is None else [f"disable-model-invocation: {flag}"]
+    lines = [*_OTHER_LINES, *flag_line]
+    lines = [*lines, block] if list_last else [block, *lines]
+    skill = tmp_path / "SKILL.md"
+    skill.write_text("---\n" + "\n".join(lines) + "\n---\nCheck a file.\n", encoding="utf-8")
+    result = audit_skill_artifact(skill)
+    assert result.standing_cost_raw == (0 if flag == "true" else listed)
+    assert [f for f in result.findings if f.level == "warn"] == []
+    assert CliRunner().invoke(cli, ["skill", "audit", str(skill), "--strict"]).exit_code == 0
