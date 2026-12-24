@@ -35,6 +35,7 @@ from click.testing import CliRunner
 from skill_harness.cli.main import cli
 from skill_harness.storage.migrations import open_evidence
 from skill_harness.subject.ingest import (
+    _INVARIANT_SCORER,
     ORACLE_METRIC_VERSION,
     NoEligiblePairsError,
     NullArmContaminationError,
@@ -776,7 +777,14 @@ def test_cli_rechecks_the_runtime_at_execution(
 
 @pytest.mark.parametrize(
     ("capture", "exit_code"),
-    [("malformed", 4), ("missing", 4), ("identity-change", 4), ("valid", 0), ("pre-spend", 3)],
+    [
+        ("malformed", 4),
+        ("missing", 4),
+        ("identity-change", 4),
+        ("valid", 0),
+        ("pre-spend", 3),
+        ("split", 3),
+    ],
 )
 def test_cli_pi_paired_capture_refusal(
     tmp_path: Path,
@@ -807,6 +815,8 @@ def test_cli_pi_paired_capture_refusal(
     monkeypatch.setattr("skill_harness.subject.pi.launcher.subprocess.run", run_fake)
     expected_version = "wrong-version" if capture == "pre-spend" else RUNTIME_VERSION
     spec = _spec(tmp_path, skills, expected_runtime_version=expected_version)
+    if capture == "split":
+        spec = replace(spec, scorer_name=_INVARIANT_SCORER)
     config = tmp_path / "pi-config.json"
     config.write_text(_config_json(spec), encoding="utf-8")
     evidence_db, runtime_db = tmp_path / "cli-evidence.db", tmp_path / "cli-runtime.db"
@@ -827,7 +837,7 @@ def test_cli_pi_paired_capture_refusal(
     assert result.exit_code == exit_code, result.exception
     assert "Traceback" not in result.output
     assert private_detail not in result.output
-    if capture == "pre-spend":
+    if capture in ("pre-spend", "split"):
         assert "REFUSAL (pre-spend)" in result.output
         assert not fake.spent
         assert not evidence_db.exists()
