@@ -7,7 +7,7 @@
 `sha256:a87e8e52ee7992b36cec8eb7925d71062a600e93c7dd2b6e51ef0dcb2bdb9b87`.
 **Commit at generation:** `fa7d841` — informational only. A rebase
 rewrites it and later commits move HEAD past it, so currency is checked against the digest
-above by `tests/test_mutation_receipt.py`. **Python:** 3.13.17.
+above by `tests/test_mutation_receipt.py`. **Python:** 3.13.18.
 
 **Regenerated 2026-12-24 for #966.** The paired reader now applies the registered eligibility rule: the design's n is compared with the pairs attempted, and a decision the excluded pairs could change is refused. M-R2's anchor names the attempted count.
 Both registered mutants were killed again at `fa7d841`, by the registered detectors, and every
