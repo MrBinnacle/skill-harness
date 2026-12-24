@@ -5,6 +5,11 @@
 `launcher.py`. **Generator:** `scripts/mutation_receipt.py --select mr-`.
 **Machine-readable record:** `docs/assurance/pi-driver-wiring-mutation-receipt.json`.
 
+**Regenerated 2026-12-24 for #770, #890 and #891.** The Pi driver now compares the runtime and
+every `SKILL.md` with the pin at each epoch, and refuses an output that holds a provider secret.
+All four registered mutants were killed again at `28e214a`, by the registered detectors, and every
+clean baseline passed first. The new refusals have their own tests, not registered mutants.
+
 **Regenerated 2026-12-24 for #966.** The Pi driver now commits each launch before the epoch starts and settles how it ended.
 All four registered mutants were killed again at `fa7d841`, by the registered detectors, and every
 clean baseline passed first.
@@ -45,9 +50,9 @@ new refusal. No live Pi run was made. The JSON omits the
 host-specific scratch root in its recorded module paths.
 
 **Current content pins:** `src/skill_harness/subject/pi/runner.py` at
-`sha256:16e608202704e2e55d6db429f8f44ca671d728f6ef30cfbd74ee1af6dff5ff87` and
+`sha256:03758b484808577b55a89809756ca842c434a3de7d08becd42ea21b4ac54b1e7` and
 `src/skill_harness/subject/pi/launcher.py` at
-`sha256:d334d5920b48230d692f69417e7482c783a39714ee7991e713c38e8eaaf27794`.
+`sha256:3e9a3fbc825ed1cea7283d18b424bb43699853b5c9112fd77ce8bbfa70484c43`.
 `tests/test_mutation_receipt.py` checks these digests, not the generation commit.
 
 **Fourth generation, 2026-10-15.** `67c324e` removed the `validated` keyword

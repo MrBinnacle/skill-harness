@@ -179,6 +179,8 @@ def normalise_skill_frontmatter(skill_dir: Path) -> NormalisedSkillResult:
     When a temporary copy is written, the full skill tree (scripts/,
     references/, assets/, and any other sibling of SKILL.md) is preserved;
     only the frontmatter of SKILL.md is rewritten.
+
+    :raises ValueError: a temporary copy is needed and the skill holds a symlink.
     """
     skill_dir = skill_dir.resolve()
     skill_file = skill_dir / "SKILL.md"
@@ -216,14 +218,19 @@ def normalise_skill_frontmatter(skill_dir: Path) -> NormalisedSkillResult:
     if not needs_normalisation:
         return NormalisedSkillResult(temp_dir=skill_dir, dropped_keys=[])
 
+    # copytree follows a link and would copy what it points at, from anywhere on the host.
+    for path in sorted(skill_dir.rglob("*")):
+        if path.is_symlink() or path.is_junction():
+            raise ValueError(f"skill contains a symlink, which is not copied: {path}")
+
     # Full tree copy so scripts/references/assets survive; only SKILL.md is rewritten.
     tmp_root = Path(tempfile.mkdtemp(prefix="skill-harness-normalise-"))
     _track_auto_created_compose_dir(tmp_root)
 
-    skill_name = normalised.get("name", skill_dir.name)
-    if not isinstance(skill_name, str) or not skill_name:
-        skill_name = skill_dir.name
-    normalised_skill_dir = tmp_root / skill_name
+    # The directory's own name, never the frontmatter's: the card's author writes that one,
+    # and a path in it would place the copy outside tmp_root (#888). The schema requires the
+    # two to be equal, so a valid card lands where it did before.
+    normalised_skill_dir = tmp_root / skill_dir.name
     shutil.copytree(skill_dir, normalised_skill_dir)
 
     yaml_str = _yaml().dump(normalised, default_flow_style=False, sort_keys=False)

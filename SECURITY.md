@@ -45,7 +45,7 @@ The primary threats:
 
 1. **Evidence tampering** — addressed by append-only triggers + SHA-256 migration ledger (see *Filesystem substitution boundary* below for the scope of this defense).
 2. **Calibration drift hidden as admissible** — addressed by `expires_at` on calibration events + write-time snapshot. The `current_calibration` runtime pointer can be rewritten by a filesystem-adjacent attacker, but this affects only FUTURE verdicts; past verdicts have already snapshotted their `admissibility_state` at write time and the append-only triggers on `oracle_verdicts` prevent rewriting them.
-3. **API key exfiltration** — read from environment, never logged, never persisted.
+3. **API key exfiltration** — keys are read from the environment, and the harness does not write them to a log or a database. One lane needs more than that. `run pi-paired` gives the Pi process the keys named in `secret_env_names`, because Pi calls the provider itself, so an agent that can read its environment can repeat one. Before an epoch is stored, the harness refuses it if any of those values appears in the output, and stops the run ([#891](https://github.com/MrBinnacle/skill-harness/issues/891)). Limits: it finds the exact value only, not an encoded or split one, and it covers the evidence database only. The session and capture files under `artifact_root` keep whatever the agent printed. Treat that directory as secret, and use a key you can revoke. Releases up to 0.4.0 have no such check.
 4. **Cost overrun via prompt injection in judged outputs** — bounded by per-run hard cap (`--max-usd`) and per-day rolling cap.
 
 ### Subject-layer oracle trust boundary (`command_succeeds` / `file_contains`)
@@ -95,9 +95,9 @@ The append-only triggers and SHA-256 migration ledger defend against **in-proces
 
 ### PRAGMA scope
 
-Connections to `evidence.db` and `runtime.db` **MUST** go through `skill_harness.storage.migrations.open_db()`. `journal_mode = WAL` is persistent at the DB-file level (SQLite docs), but `foreign_keys = ON`, `synchronous`, and `busy_timeout` are **connection-scoped** — a future caller that opens a raw `sqlite3.Connection(path)` silently loses FK enforcement and the durability tier appropriate to the DB role. Repository APIs in `src/skill_harness/storage/` enforce this in code review; PRs that bypass `open_db()` are blocked at review.
+Connections to `evidence.db` and `runtime.db` **MUST** go through `skill_harness.storage.migrations.open_db()`. `journal_mode = WAL` is persistent at the DB-file level (SQLite docs), but `foreign_keys = ON`, `synchronous`, and `busy_timeout` are **connection-scoped** — a future caller that opens a raw `sqlite3.Connection(path)` silently loses FK enforcement and the durability setting. Repository APIs in `src/skill_harness/storage/` enforce this in code review; PRs that bypass `open_db()` are blocked at review.
 
-The durability tier itself is asymmetric and intentional: `evidence` opens at `synchronous = FULL` (audit rows must survive power loss), `runtime` at `synchronous = NORMAL` (in-flight state can be re-derived from evidence after a crash).
+Both databases open at `synchronous = FULL`, so a committed row survives power loss ([ADR 0003](docs/adr/0003-durable-runtime-writes.md)).
 
 If you identify a threat outside this model, please report it via the channels above.
 

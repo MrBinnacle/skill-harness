@@ -20,6 +20,9 @@ The lifecycle, and the invariant that orders it:
                         cross-arm symmetry, arm-shared pin
     LAUNCH RECORD ..... one attempt row, committed before each subprocess (#966)
     SPEND ............. the Pi subprocess, once per (epoch, arm)
+    EACH EPOCH ........ before its launch: the runtime version and every SKILL.md
+                        again (#770, #890); after it: every SKILL.md, and no
+                        secret value in the output (#891)
     SETTLEMENT ........ oracle, capture parse, then how the epoch ended and what
                         it cost, committed before the next epoch
     POST-SPEND ........ ParsedEvalLog, ingest
@@ -115,7 +118,7 @@ from skill_harness.subject.pi.parser import (
     salvage_epoch,
 )
 from skill_harness.subject.pi.pin import BaselineSkill, PiHarnessPin
-from skill_harness.subject.pi.roster import RosterEntry, build_roster
+from skill_harness.subject.pi.roster import PiRosterError, RosterEntry, build_roster
 
 __all__ = [
     "EligibilityNotRegisteredError",
@@ -126,6 +129,8 @@ __all__ = [
     "RecoveryError",
     "RecoveryReport",
     "RuntimeVersionMismatchError",
+    "SecretInEvidenceError",
+    "SkillChangedDuringRunError",
     "SplitOracleUnsupportedError",
     "StudyAlreadyLaunchedError",
     "UnregisteredMetricVersionError",
@@ -146,7 +151,22 @@ class PiPairedRunError(Exception):
 
 
 class RuntimeVersionMismatchError(PiPairedRunError):
-    """The live Pi runtime is not the declared one. Refuses before spend."""
+    """The live Pi runtime is not the declared one, or not the one the run started with.
+
+    Checked before spend, and before and after every launch.
+    """
+
+
+class SkillChangedDuringRunError(PiPairedRunError):
+    """A roster member's SKILL.md is no longer the file the pre-spend check read (#890)."""
+
+
+class SecretInEvidenceError(PiPairedRunError):
+    """A provider secret appears in what the run would store (#891).
+
+    The message names the variable and never carries its value, so it is not a
+    ``PiParseError``: the CLI hides the text of those, and the operator needs this one.
+    """
 
 
 class UnregisteredMetricVersionError(PiPairedRunError):
@@ -293,7 +313,8 @@ def validate_pre_spend(spec: PairedRunSpec) -> PreSpendValidation:
        provider request: it measures the binary and spends nothing);
     4. each arm's roster, built and validated independently;
     5. cross-arm symmetry, which no other caller performs;
-    6. the arm-shared pin, constructed once and reused by both arms.
+    6. the arm-shared pin, constructed once and reused by both arms, which must
+       not hold a ``secret_env`` value.
 
     :raises SplitOracleUnsupportedError: the spec names a split-oracle scorer,
         which one oracle command cannot satisfy.
@@ -305,6 +326,7 @@ def validate_pre_spend(spec: PairedRunSpec) -> PreSpendValidation:
         one.
     :raises PiRosterError: an arm's roster is invalid, or the two arms are
         not Full = Null + treatment.
+    :raises SecretInEvidenceError: the pin holds a ``secret_env`` value.
     """
     if spec.scorer_name in _SPLIT_SCORERS:
         raise SplitOracleUnsupportedError(
@@ -344,6 +366,15 @@ def validate_pre_spend(spec: PairedRunSpec) -> PreSpendValidation:
     verify_pair_symmetry(full_roster, null_roster, treatment)
 
     pin = _pin_for(spec, runtime_version, null_roster)
+    # The pin is stored with every epoch, so a secret in it would be refused after spend.
+    pinned = pin.canonical_json()
+    for name, value in spec.secret_env.items():
+        if value and json.dumps(value)[1:-1] in pinned:
+            raise SecretInEvidenceError(
+                f"the value of {name} also appears in the harness pin, which is stored with "
+                "every epoch (its paths, declared_env, model or versions). If it is not a "
+                "secret, move it from secret_env_names to declared_env"
+            )
 
     return PreSpendValidation(
         parser=parser,
@@ -362,6 +393,57 @@ def validate_pre_spend(spec: PairedRunSpec) -> PreSpendValidation:
             "pin_constructed",
         ),
     )
+
+
+def _refuse_changed_skills(spec: PairedRunSpec, validated: PreSpendValidation) -> None:
+    """Refuse when any roster member differs from the pre-spend roster (#890).
+
+    The Full roster holds every member of both arms. Only each SKILL.md is
+    hashed, so an edit to a sibling file, or one undone between two checks, is
+    not seen.
+    """
+    live = build_roster(tuple(spec.baseline_dirs), spec.treatment_dir, "full")
+    changed = [old.name for old, new in zip(validated.full_roster, live, strict=True) if old != new]
+    if changed:
+        raise SkillChangedDuringRunError(
+            f"SKILL.md changed after the pre-spend check for {', '.join(changed)}; the pin "
+            "records the earlier file, so REFUSE"
+        )
+
+
+def _refuse_changed_apparatus(spec: PairedRunSpec, validated: PreSpendValidation) -> None:
+    """Run before and after each launch: same runtime (#770), same skills (#890)."""
+    live = measure_pi_version(spec.pi_bin, container=spec.container)
+    if live != validated.pin.runtime_version:
+        raise RuntimeVersionMismatchError(
+            f"live Pi runtime {live!r} != {validated.pin.runtime_version!r}, measured when this "
+            "run started; REFUSE"
+        )
+    _refuse_changed_skills(spec, validated)
+
+
+def _without_secrets(spec: PairedRunSpec, text: str) -> str:
+    for name, value in spec.secret_env.items():
+        if value:
+            text = text.replace(value, f"[{name}]")
+    return text
+
+
+def _refuse_secrets(spec: PairedRunSpec, sample: ParsedSample) -> None:
+    """Refuse a sample that holds a secret value verbatim. An encoded one is not seen."""
+    stored = [
+        text
+        for value in sample.model_dump().values()
+        for text in (value if isinstance(value, tuple) else (value,))
+        if isinstance(text, str)
+    ]
+    for name, secret in spec.secret_env.items():
+        if secret and any(secret in text for text in stored):
+            raise SecretInEvidenceError(
+                f"the value of {name} appears in an epoch's output; "
+                "nothing was written to the evidence store. The session and capture files "
+                "under artifact_root still hold it: rotate the key, then delete them"
+            )
 
 
 def _materialize_workspace(template: Path, workspace: Path) -> None:
@@ -400,6 +482,19 @@ def _epoch_dirs(
     return root / condition, root / f"{condition}-session"
 
 
+def _salvage(spec: PairedRunSpec, condition: Literal["full", "null"], epoch: int) -> dict[str, Any]:
+    """What an unmeasured epoch still shows, with any secret value replaced by its name."""
+    facts = salvage_epoch(*_epoch_dirs(spec, condition, epoch))
+    return {
+        key: _without_secrets(spec, value)
+        if isinstance(value, str)
+        else tuple(_without_secrets(spec, v) if isinstance(v, str) else v for v in value)
+        if isinstance(value, tuple)
+        else value
+        for key, value in facts.items()
+    }
+
+
 def _parse(
     spec: PairedRunSpec,
     validated: PreSpendValidation,
@@ -432,6 +527,7 @@ def _parse(
             expected_thinking_level=spec.thinking_level,
         )
     )
+    _refuse_secrets(spec, sample)
     return _Epoch(
         facts=EpochFacts(
             condition=condition,
@@ -462,13 +558,16 @@ def _run_one_epoch(
     """Record the launch, spend on one epoch, then settle how it ended.
 
     An epoch that could not be measured is settled and returned. A guard that
-    refuses the whole run (roster, contamination, launch identity) and a runtime
-    that cannot start are settled too, and then re-raised.
+    refuses the whole run (roster, contamination, launch identity, a skill edited
+    during the epoch, a secret in the output) and a runtime that cannot start are
+    settled too, and then re-raised. An apparatus that changed since the pre-spend
+    check is refused before the launch is recorded.
     """
     rule = spec.eligibility
     assert rule is not None  # validate_pre_spend refuses None
     artifact_dir, session_dir = _epoch_dirs(spec, condition, epoch)
 
+    _refuse_changed_apparatus(spec, validated)
     _materialize_workspace(spec.workspace_template, spec.workspace)
 
     launch_spec = LaunchSpec(
@@ -518,8 +617,8 @@ def _run_one_epoch(
                     condition=condition,
                     epoch=epoch,
                     failure=reason,
-                    detail=detail[:500],
-                    **salvage_epoch(artifact_dir, session_dir),
+                    detail=_without_secrets(spec, detail)[:500],
+                    **_salvage(spec, condition, epoch),
                 )
             )
         )
@@ -541,6 +640,15 @@ def _run_one_epoch(
         raise
     if launch.returncode != 0:
         return failed(UnmeasurableReason.HARNESS_FAILURE, f"exited {launch.returncode}")
+    try:
+        _refuse_changed_apparatus(spec, validated)
+    except (SkillChangedDuringRunError, RuntimeVersionMismatchError, PiRosterError) as exc:
+        failed(UnmeasurableReason.GUARD_REFUSED, f"{type(exc).__name__}: {exc}")
+        raise
+    except PiLaunchError as exc:
+        # The version could not be read, so what ran is unknown rather than wrong.
+        failed(UnmeasurableReason.HARNESS_FAILURE, str(exc))
+        raise
 
     try:
         score = run_oracle_command(
@@ -557,7 +665,7 @@ def _run_one_epoch(
         return settle(_parse(spec, validated, condition=condition, epoch=epoch, score=score))
     except CaptureIncompleteError as exc:
         return failed(UnmeasurableReason.CAPTURE_UNPARSED, str(exc))
-    except PiParseError as exc:
+    except (PiParseError, SecretInEvidenceError) as exc:
         failed(UnmeasurableReason.GUARD_REFUSED, f"{type(exc).__name__}: {exc}")
         raise
 
@@ -608,6 +716,8 @@ def run_paired_evaluation(spec: PairedRunSpec, conn: sqlite3.Connection) -> Inge
                 f"neither epoch of the first pair could be measured, so no further epoch "
                 f"was launched ({reasons})"
             )
+    # Ingest hashes the treatment SKILL.md at write time; it must still be the one that ran.
+    _refuse_changed_skills(spec, validated)
     return _write(spec, validated, conn, epochs)
 
 
@@ -704,7 +814,7 @@ def recover_paired_evaluation(spec: PairedRunSpec, conn: sqlite3.Connection) -> 
                 epoch=row["epoch"],
                 failure=UnmeasurableReason.INTERRUPTED,
                 detail="launched, and never settled by the run",
-                **salvage_epoch(*_epoch_dirs(spec, row["condition"], row["epoch"])),
+                **_salvage(spec, row["condition"], row["epoch"]),
             )
             settle_attempt(
                 conn,
