@@ -39,6 +39,7 @@ from skill_harness.oracles.calibration.length_regression import (
 )
 from skill_harness.storage.dual_write import write_calibration_event_with_pointer
 from skill_harness.storage.models import CalibrationEventWrite, CurrentCalibrationWrite
+from skill_harness.storage.repositories.evidence.judges import get_judge_by_id
 
 # ---------------------------------------------------------------------------
 # JudgeClient protocol (avoids circular import with tier2.judge)
@@ -347,6 +348,7 @@ def calibrate(
     - 50 ≤ N < 100 → conditional; DB write if not dry_run.
     - N ≥ 100 → all thresholds checked; calibrated or rejected; DB write if
       state is "calibrated" or "conditional" and not dry_run.
+    - Raises ValueError before the first judge call when ``judge_id`` has no ``judges`` row.
     - Cost projection is computed up front; run refuses if projection > max_usd.
     - On execute: warmup first call (A36 cache discipline), then remaining pairs.
       After all verdicts: fit length regression → store β_1 in calibration_event.
@@ -409,6 +411,15 @@ def calibrate(
             pair_set_sha256=pair_set_sha,
             calibration_event_id=None,
             cost_projection=projection,
+        )
+
+    # Step 11 writes a row that references judges(judge_id). Check it before the first
+    # paid call, not after the last one (#983).
+    if get_judge_by_id(evidence_conn, judge_id) is None:
+        raise ValueError(
+            f"judge_id {judge_id!r} is not registered in the evidence database, so the "
+            "calibration could not be saved. No judge call was made. No command registers "
+            "a judge yet: https://github.com/MrBinnacle/skill-harness/issues/983"
         )
 
     # 6. Execute path: warmup first call (A36 cache discipline), then remaining pairs
