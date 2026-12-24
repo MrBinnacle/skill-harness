@@ -12,6 +12,7 @@ here is one token wide and is asserted on both sides of it.
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -72,6 +73,7 @@ def _rat_text(**overrides: str) -> str:
         "gamma": "0.90",
         "delta_min": "0.20",
         "q_min": "0.70",
+        "eligibility": _ELIGIBILITY.removeprefix("eligibility:").rstrip(),
     }
     fields.update(overrides)
     lines = "\n".join(f"{key}: {value}" for key, value in fields.items())
@@ -81,6 +83,16 @@ def _rat_text(**overrides: str) -> str:
     # case is about.
     body = "# fixture record\n\ninternally derived, not externally deliberated\n"
     return f"---\n{lines}\n---\n\n{body}"
+
+
+#: #966: preflight also refuses without a registered eligibility rule.
+_ELIGIBILITY = """eligibility:
+  comparison: fixed-model
+  served_model: claude-sonnet-5
+  fallback_models: none
+  accepted_stop_reasons: stop, max_tokens
+  missing_stop_reason: exclude
+"""
 
 
 def _write_rat(tmp_path: Path, **overrides: str) -> Path:
@@ -102,7 +114,7 @@ def _rat_0001_with_pilot(tmp_path: Path, *, pilot: str = "claude-sonnet-5") -> P
         raise AssertionError("RAT-0001 front-matter shape changed; update the pilot inject")
     if "pilot_subject_model:" in text.split("---", 2)[1]:
         raise AssertionError("RAT-0001 already carries pilot_subject_model; drop the inject")
-    text = text.replace(needle, f"{needle}pilot_subject_model: {pilot}\n", 1)
+    text = text.replace(needle, f"{needle}pilot_subject_model: {pilot}\n{_ELIGIBILITY}", 1)
     path = tmp_path / "RAT-0001-with-pilot.md"
     path.write_text(text, encoding="utf-8")
     return path
@@ -316,7 +328,8 @@ def test_runner_config_payload_is_json_shaped(
     assert payload["estimand"] == "treatment-policy"
     assert payload["n_pairs"] == 32
     assert payload["ratification_path"].endswith("RAT-0001-with-pilot.md")
-    assert all(isinstance(value, (str, int)) for value in payload.values())
+    assert payload["eligibility"]["served_model"] == "claude-sonnet-5"
+    assert json.loads(json.dumps(payload)) == payload
 
 
 # ---------------------------------------------------------------------------
@@ -328,10 +341,10 @@ from types import SimpleNamespace  # noqa: E402
 
 _INSPECT_INSTALLED = find_spec("inspect_ai") is not None
 
-#: The oracle identity 0.5.3 implementation hash of subject/ingest.py (#424).
+#: The oracle identity 0.5.4 implementation hash of subject/ingest.py (#424).
 #: If this hash moves, ingest.py was edited and the oracle identity must bump
 #: with regenerated mutation receipts.
-_INGEST_PY_HASH = "7bb377fd42dd98c99bbc32e3ef09f745dd482c7f3ccdc288a7048b0b59433dc2"
+_INGEST_PY_HASH = "dfcc4e0774160680c66ca119df8a02635ad22631c912abc475dd6a5e6438d013"
 
 
 def _bash_call(command: str) -> SimpleNamespace:
@@ -487,6 +500,39 @@ class TestPilotSubjectModel:
         with pytest.raises(PairedLaunchRefusal, match="pilot_subject_model"):
             preflight_sized_run(
                 ratification_path=RAT_0001,
+                bare_model="claude-sonnet-5",
+                oracle="command_succeeds",
+                input_tokens_per_pair=REGISTERED_INPUT_TOKENS,
+                output_tokens_per_pair=REGISTERED_OUTPUT_TOKENS,
+            )
+
+    @pytest.mark.parametrize(
+        ("change", "match"),
+        [
+            ((_ELIGIBILITY, ""), "registers no 'eligibility' block"),
+            (
+                ("served_model: claude-sonnet-5", "served_model: claude-opus-5"),
+                "not the priced subject",
+            ),
+        ],
+        ids=["missing", "another-model"],
+    )
+    def test_a_record_without_a_usable_eligibility_rule_refuses(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        change: tuple[str, str],
+        match: str,
+    ) -> None:
+        """#966: which epochs count is registered before spend."""
+        monkeypatch.setenv(ANTHROPIC_KEY_ENV, "sk-ant-test")
+        rat = _rat_0001_with_pilot(tmp_path)
+        text = rat.read_text(encoding="utf-8")
+        assert text.count(change[0]) == 1
+        rat.write_text(text.replace(*change), encoding="utf-8")
+        with pytest.raises(PairedLaunchRefusal, match=match):
+            preflight_sized_run(
+                ratification_path=rat,
                 bare_model="claude-sonnet-5",
                 oracle="command_succeeds",
                 input_tokens_per_pair=REGISTERED_INPUT_TOKENS,
@@ -698,26 +744,26 @@ class TestPriorMeasurements:
 # ---------------------------------------------------------------------------
 
 
-class TestIngestOracleIdentity053:
-    """#966: oracle metric identity 0.5.3 records each sample's reported model and stop reason."""
+class TestIngestOracleIdentity054:
+    """#966: oracle metric identity 0.5.4 compares only the pairs a registered rule admits."""
 
-    def test_ingest_py_hash_matches_0_5_3_identity(self) -> None:
-        """The oracle identity 0.5.3 implementation hash is the live ingest bytes."""
+    def test_ingest_py_hash_matches_0_5_4_identity(self) -> None:
+        """The oracle identity 0.5.4 implementation hash is the live ingest bytes."""
         import hashlib
 
         from skill_harness.subject import ingest as ingest_module
 
         live_hash = hashlib.sha256(Path(ingest_module.__file__).read_bytes()).hexdigest()
         assert live_hash == _INGEST_PY_HASH, (
-            "subject/ingest.py was modified; the oracle identity 0.5.3 hash "
+            "subject/ingest.py was modified; the oracle identity 0.5.4 hash "
             f"moved from {_INGEST_PY_HASH} to {live_hash}. "
             "Bump ORACLE_METRIC_VERSION and regenerate mutation receipts."
         )
 
-    def test_oracle_metric_version_is_0_5_3(self) -> None:
+    def test_oracle_metric_version_is_0_5_4(self) -> None:
         from skill_harness.subject.ingest import ORACLE_METRIC_VERSION
 
-        assert ORACLE_METRIC_VERSION == "0.5.3"
+        assert ORACLE_METRIC_VERSION == "0.5.4"
 
 
 # ---------------------------------------------------------------------------

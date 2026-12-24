@@ -3789,7 +3789,14 @@ def run_process_read(
     show_default=True,
     help="Path to runtime DB (only used with --execute).",
 )
-def run_pi_paired(config: Path, execute: bool, evidence_db: Path, runtime_db: Path) -> None:
+@click.option(
+    "--recover",
+    is_flag=True,
+    help="Finish the record of a run that stopped part-way. Launches nothing.",
+)
+def run_pi_paired(
+    config: Path, execute: bool, evidence_db: Path, runtime_db: Path, recover: bool
+) -> None:
     """Run one Pi paired evaluation (Full vs Null) from a declared config.
 
     The default is a dry-run of the pre-spend gate: parser identity, live
@@ -3800,15 +3807,23 @@ def run_pi_paired(config: Path, execute: bool, evidence_db: Path, runtime_db: Pa
     With --execute the driver repeats the apparatus checks against the
     execution inputs, then runs the epochs and the existing paired write
     path. These checks neither qualify the scientific design nor authorize
-    spend. A check failure refuses before the first epoch; an epoch that
-    exits nonzero, or a capture that does not parse, refuses before evidence
-    is assembled.
+    spend. A check failure refuses before the first epoch. Every epoch is
+    recorded before it starts, and its ending and cost after it. An epoch that
+    could not be measured excludes its pair under the config's registered
+    'eligibility' rule; it is never scored as a fail and never replaced.
+
+    With --recover nothing is launched. Epochs a stopped run left open are
+    closed as interrupted, with the cost their session file still shows. If
+    every planned epoch had been launched, the evidence is then written. Use it
+    only once the run has stopped.
     """
+    from skill_harness.subject.ingest import EvalLogIngestError
     from skill_harness.subject.pi.launcher import PiLaunchError
     from skill_harness.subject.pi.parser import PiParseError
     from skill_harness.subject.pi.roster import PiRosterError
     from skill_harness.subject.pi.runner import (
         PiPairedRunError,
+        recover_paired_evaluation,
         run_paired_evaluation,
         spec_from_config,
         validate_pre_spend,
@@ -3820,6 +3835,11 @@ def run_pi_paired(config: Path, execute: bool, evidence_db: Path, runtime_db: Pa
     except KeyError as exc:
         _console().print(f"[red]REFUSAL[/]: config is missing required key {exc}")
         raise SystemExit(2) from exc
+    except PiPairedRunError as exc:
+        _print_refusal("config", exc)
+        raise SystemExit(2) from exc
+    if execute and recover:
+        raise click.UsageError("--execute launches epochs and --recover launches none; pick one")
 
     try:
         validated = validate_pre_spend(spec)
@@ -3846,7 +3866,7 @@ def run_pi_paired(config: Path, execute: bool, evidence_db: Path, runtime_db: Pa
         f"null={[e.name for e in validated.null_roster]}"
     )
 
-    if not execute:
+    if not execute and not recover:
         _console().print(
             f"[yellow]Dry-run: {spec.n_pairs} pair(s) NOT run, no evidence written. "
             "Use --execute to spend.[/]"
@@ -3855,17 +3875,94 @@ def run_pi_paired(config: Path, execute: bool, evidence_db: Path, runtime_db: Pa
 
     with StorageContext(evidence_db, runtime_db) as ctx:
         try:
-            result = run_paired_evaluation(spec, ctx.evidence_conn)
-        except PiParseError:
-            _console().print("[red]REFUSAL (apparatus)[/]: Pi capture did not parse or attest.")
+            if recover:
+                report = recover_paired_evaluation(spec, ctx.evidence_conn)
+                _console().print(f"Closed {report.settled_now} open epoch(s) as interrupted.")
+                result = report.result
+            else:
+                result = run_paired_evaluation(spec, ctx.evidence_conn)
+        except (
+            PiParseError,
+            PiPairedRunError,
+            PiLaunchError,
+            PiRosterError,
+            EvalLogIngestError,
+        ) as exc:
+            if isinstance(exc, PiParseError):
+                # The text of a parse refusal can quote the private capture.
+                _console().print("[red]REFUSAL (apparatus)[/]: Pi capture did not parse or attest.")
+            else:
+                _print_refusal("apparatus", exc)
             _console().print("[yellow]No evidence was written for this pair.[/]")
+            _print_paired_attempts(ctx.evidence_conn, spec.study_id)
             raise SystemExit(4) from None
-        except (PiPairedRunError, PiLaunchError, PiRosterError) as exc:
-            _print_refusal("apparatus", exc)
-            _console().print("[yellow]No evidence was written for this pair.[/]")
-            raise SystemExit(4) from exc
+        _print_paired_attempts(ctx.evidence_conn, spec.study_id)
 
+    if result is None:
+        _console().print(
+            f"[yellow]No evidence was written: {report.launched} of {report.planned} planned "
+            "epochs were launched, so the registered number of pairs was never attempted.[/]"
+        )
+        return
     _console().print(f"[green]Pair written.[/] run_id={result.run_id}")
+
+
+def _print_paired_attempts(conn: sqlite3.Connection, study_id: str | None) -> bool:
+    """Print one line per launched epoch and the cost per study. False when there is none."""
+    from skill_harness.storage.repositories.evidence.paired_attempts import list_attempts
+
+    studies: dict[str, list[dict[str, Any]]] = {}
+    for row in list_attempts(conn, study_id):
+        studies.setdefault(row["study_id"], []).append(row)
+    for study, rows in studies.items():
+        lines = [f"Study {study}: {len(rows)} of {rows[0]['planned_pairs'] * 2} epochs launched"]
+        for row in rows:
+            if row["outcome"] is None:
+                ending = "ending unknown"
+            elif row["eligible"]:
+                ending = f"eligible, score {row['score']:g}"
+            else:
+                reason = row["unmeasurable_reason"] or f"served model {row['model_identity']}"
+                ending = f"excluded, {reason}"
+            cost = "cost not reported" if row["usd"] is None else f"${row['usd']:.4f}"
+            lines.append(f"  epoch {row['epoch']} {row['condition']}: {ending}; {cost}")
+        known = [row["usd"] for row in rows if row["usd"] is not None]
+        unknown = len(rows) - len(known)
+        lines.append(
+            f"  recorded cost ${sum(known):.4f}"
+            + (f", plus {unknown} epoch(s) whose cost is unknown" if unknown else "")
+        )
+        _console().print("\n".join(lines), soft_wrap=True, markup=False, highlight=False)
+    return bool(studies)
+
+
+@run.command("paired-attempts")
+@click.option(
+    "--evidence-db",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    default=Path("evidence.db"),
+    show_default=True,
+    help="Path to evidence DB.",
+)
+@click.option("--study-id", default=None, help="Only this study.")
+def run_paired_attempts(evidence_db: Path, study_id: str | None) -> None:
+    """List every launched paired epoch, how it ended and what it cost.
+
+    Read-only. Covers epochs that never became evidence. Runs ingested before
+    the attempt record existed are not listed.
+    """
+    from skill_harness.storage.migrations import open_evidence_readonly
+
+    conn = open_evidence_readonly(evidence_db)
+    try:
+        # A store no current command has opened for writing predates the table.
+        recorded = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'paired_attempts'"
+        ).fetchone()
+        if recorded is None or not _print_paired_attempts(conn, study_id):
+            _console().print("No launched paired epochs are recorded.")
+    finally:
+        conn.close()
 
 
 if __name__ == "__main__":  # pragma: no cover

@@ -20,7 +20,8 @@
  *                             order; request-001 is the mandatory first one
  *   events.jsonl              tool executions, raw input (for /skill:
  *                             expansion detection), model/thinking changes,
- *                             lifecycle markers
+ *                             the model each response reported, lifecycle
+ *                             markers
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -35,6 +36,7 @@ export default function (pi: ExtensionAPI) {
   mkdirSync(join(dir, "requests"), { recursive: true });
 
   let requestCount = 0;
+  let lastReported = "";
 
   const logEvent = (name: string, data: unknown) => {
     appendFileSync(
@@ -92,6 +94,19 @@ export default function (pi: ExtensionAPI) {
         2,
       ),
     );
+  });
+
+  // The model the provider's own response names, before Pi normalizes it. Pi keeps
+  // `responseModel` on a message only when it differs from the requested model, so
+  // the session file cannot tell "same model" from "none reported" (Pi 1.8.0).
+  pi.on("provider_stream_event" as any, (event: any) => {
+    const data = event.data;
+    const model = data?.message?.model ?? data?.response?.model ?? data?.model ?? data?.modelVersion;
+    if (typeof model !== "string" || model.length === 0) return;
+    const key = `${requestCount} ${model}`;
+    if (key === lastReported) return;
+    lastReported = key;
+    logEvent("response_model", { request: requestCount, model });
   });
 
   pi.on("input", async (event: any) => {

@@ -43,6 +43,21 @@ the two parsers are a deliberate differential pair.
   must name the live cost_projection function that produced the cost block:
   `project_pair_usd` for a Gate-2 record, `project_trial_usd` for Gate-1 —
   never hand arithmetic, never a snapshot constant (DC-9 bans those).
+- **`eligibility` block (#966):** which launched epochs may enter a paired
+  comparison, fixed before the run. `preflight_sized_run` refuses a record
+  without it. Fields, one level deep, lists comma-separated:
+  - `comparison`: `fixed-model` (no fallback) or `routing-policy`, a different
+    comparison that must name its `fallback_models`.
+  - `served_model`: the model that must report having answered. An epoch whose
+    model was not reported is excluded, and no field changes that.
+  - `accepted_stop_reasons`: from `stop`, `max_tokens`, `model_length`,
+    `tool_calls`, `content_filter`. An epoch that stopped another way is excluded.
+  - `missing_stop_reason`: `exclude`, or `count-if-bounded`, which counts the
+    epoch only when the runtime recorded its end and the filesystem was scored.
+
+  A record signed before this block existed gains it by dated amendment, signed
+  by the operator, before its next launch. `RAT-0001` has none today, so a sized
+  run on it is refused.
 - **Signing order (#45 via #47):** SME dispositions first (or the 21-day
   expiry branch), **operator signs LAST, pre-spend**. A self-certified record
   (expiry fired) must carry the verbatim disclosure line

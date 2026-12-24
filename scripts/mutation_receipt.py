@@ -549,9 +549,8 @@ MUTANTS: tuple[Mutant, ...] = (
         "exposure detected writes",
         _INGEST,
         _INGEST_MODULE,
-        "    null_contaminated_exposed = sorted("
-        "s.epoch for s in null.samples if s.exposed_skill is True)",
-        "    null_contaminated_exposed = sorted(s.epoch for s in null.samples if False)",
+        "        [s.epoch for s in null.samples if s.exposed_skill is True]",
+        "        [s.epoch for s in null.samples if False]",
         (_NULL_EXPOSED_DETECTOR, _NULL_EXPOSED_SEAM_DETECTOR),
     ),
     Mutant(

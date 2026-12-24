@@ -10,15 +10,17 @@ a missing record, or a field mismatch is a typed refusal naming the field.
 
 from __future__ import annotations
 
+import dataclasses
+import itertools
 import json
 import sqlite3
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from rich.console import Console
 
 from skill_harness.aggregation.matched_bridge import MatchedRefusalReason
-from skill_harness.aggregation.profile import effect_from_matched_gate2
+from skill_harness.aggregation.profile import EffectEstimate, effect_from_matched_gate2
 from skill_harness.aggregation.verdict import (
     CutSubReason,
     KeepCutVerdict,
@@ -93,6 +95,180 @@ def _check_runner_declaration(record: RatRecord, run_id: str, runner: object) ->
             f"ratification record {record.rat_id} field mismatch: " + "; ".join(mismatches),
             exit_code=1,
         )
+
+
+def _print_eligibility(
+    record: RatRecord, run_id: str, config: dict[str, Any], compared_pairs: int
+) -> int:
+    """Check the run used the record's rule, print what it excluded, return pairs attempted.
+
+    A run and a record that both predate the rule are read as before (#966).
+    """
+    block = config.get("eligibility")
+    if record.eligibility is None and block is None:
+        return compared_pairs
+    registered = record.eligibility.model_dump(mode="json") if record.eligibility else None
+    applied = block.get("rule") if isinstance(block, dict) else None
+    if not isinstance(block, dict) or registered != applied:
+        raise PairedGate2Refusal(
+            f"ELIGIBILITY_RULE_MISMATCH: paired run {run_id!r} applied eligibility rule "
+            f"{applied!r}. Ratification record {record.rat_id} registers {registered!r}."
+        )
+    if block.get("eligible_pairs") != compared_pairs:
+        raise PairedGate2Refusal(
+            f"ELIGIBILITY_COUNT_MISMATCH: paired run {run_id!r} records "
+            f"{block.get('eligible_pairs')!r} eligible pairs and {compared_pairs} compared pairs."
+        )
+    attempted = int(block["attempted_pairs"])
+    _console.print(f"Pairs: {attempted} attempted, {compared_pairs} compared")
+    for arm, counts in block["arms"].items():
+        reasons = ", ".join(f"{name} {n}" for name, n in counts["excluded"].items()) or "none"
+        _console.print(
+            f"  {arm}: {counts['eligible']}/{counts['attempted']} epochs eligible; "
+            f"excluded: {reasons}"
+        )
+    for pair in block["excluded_pairs"]:
+        _console.print(
+            f"  excluded pair {pair['epoch']}: full {pair['full'] or 'eligible'}, "
+            f"null {pair['null'] or 'eligible'}"
+        )
+    return attempted
+
+
+def _decide(
+    record: RatRecord,
+    value_class: ValueClass,
+    design: Gate2Design,
+    cells: tuple[int, int, int, int],
+    completion_counts: tuple[int, int] | None,
+) -> tuple[EffectEstimate, VerdictResult]:
+    """The effect and verdict for one table of compared pairs.
+
+    ``cells`` is (both_pass, full_only, null_only, both_fail). The design is read at
+    the number of pairs in ``cells``, which is below the registered n only when the
+    registered eligibility rule excluded pairs.
+    """
+    assert record.delta_min is not None
+    both_pass, full_only, null_only, both_fail = cells
+    total_pairs = sum(cells)
+    # #424: for trap-discipline with outcome_type=invariant, the primary
+    # decision uses the invariant lattice (I).  The completion lattice (C)
+    # is used to gate the KEEP verdict via the completion_margin.
+    effect = effect_from_matched_gate2(
+        dataclasses.replace(design, n_pairs=total_pairs),
+        both_pass=both_pass,
+        full_only=full_only,
+        null_only=null_only,
+        both_fail=both_fail,
+    )
+    verdict = matched_gate2_verdict(
+        effect,
+        value_class=value_class,
+        outcome_type=record.outcome_type,
+        # Null violation rate on the I lattice: epochs where Null scored I=0.
+        # Feeds the #403 EQUIVALENT branch (subsumed vs no_lift).
+        null_violation_rate=(full_only + both_fail) / total_pairs,
+        equivalence_margin=record.delta_min,
+    )
+
+    # #424 / #403 §3: completion non-inferiority gate for trap-discipline
+    # invariant runs.  Only BENEFIT→KEEP is gated.  Full arm completion may
+    # not fall more than ``completion_margin`` (default ``delta_min``) below
+    # Null arm completion.  UNRESOLVED stays CANT_TELL_YET for any C
+    # (ruling table); HARM / EQUIVALENT already decided above.
+    if completion_counts is not None and verdict.verdict is KeepCutVerdict.KEEP:
+        full_completion_rate, null_completion_rate = (c / total_pairs for c in completion_counts)
+        margin = (
+            record.completion_margin if record.completion_margin is not None else record.delta_min
+        )
+        if full_completion_rate < null_completion_rate - margin:
+            delta_clause = (
+                f"signed delta={effect.mean:.3f}, 95% CI [{effect.ci_lo:.3f}, {effect.ci_hi:.3f}]"
+            )
+            reason_clause = (
+                f"invariant lattice certified BENEFIT ({delta_clause}), "
+                f"but Full completion rate {full_completion_rate:.4f} "
+                f"falls more than margin {margin} below Null completion "
+                f"rate {null_completion_rate:.4f}. The card prevents the "
+                f"harm by preventing the work."
+            )
+            verdict = VerdictResult(
+                KeepCutVerdict.CUT,
+                CutSubReason.HARMFUL,
+                f"CUT (harmful): {reason_clause}",
+                scope=verdict.scope,
+            )
+    return effect, verdict
+
+
+def _refuse_if_exclusions_could_decide(
+    record: RatRecord,
+    run_id: str,
+    value_class: ValueClass,
+    design: Gate2Design,
+    cells: tuple[int, int, int, int],
+    completion_counts: tuple[int, int] | None,
+    verdict: VerdictResult,
+    hazard_block: dict[str, Any] | None,
+) -> None:
+    """Refuse a KEEP or CUT that the excluded pairs could have changed (#966).
+
+    Tries every way the excluded pairs could have come out at the registered n. If
+    any of them gives another verdict, the result rests on which pairs were
+    excluded. Equal exclusion counts on the two arms do not avoid this: the
+    exclusions can still fall on the pairs one arm would have lost.
+    """
+    if verdict.verdict is KeepCutVerdict.CANT_TELL_YET:
+        return
+    excluded = design.n_pairs - sum(cells)
+
+    def refuse(what: str) -> NoReturn:
+        raise PairedGate2Refusal(
+            f"EXCLUSIONS_COULD_DECIDE: the {sum(cells)} compared pairs of {run_id!r} under "
+            f"{record.rat_id} read {verdict.verdict.value}, but {what}. The verdict would "
+            f"rest on which pairs were excluded.",
+            exit_code=2,
+        )
+
+    if hazard_block is not None:
+        floor = record.hazard_floor if record.hazard_floor is not None else hazard_block["floor"]
+        entered = max(0, int(hazard_block["null"]["entered"]) - excluded)
+        if entered / sum(cells) < float(floor):
+            refuse(
+                f"if the {excluded} excluded pair(s) held the Null arm's hazard entries, the "
+                f"compared pairs entered it below hazard_floor {floor}"
+            )
+
+    outcomes = sorted(
+        (
+            (a, b, c, excluded - a - b - c)
+            for a, b, c in itertools.product(range(excluded + 1), repeat=3)
+            if a + b + c <= excluded
+        ),
+        key=max,
+        reverse=True,  # one-sided outcomes first: they are the likeliest to differ
+    )
+    # Worst case for a KEEP: every excluded pair completed in Null only.
+    worst_completion = (
+        None
+        if completion_counts is None
+        else (completion_counts[0], completion_counts[1] + excluded)
+    )
+    for outcome in outcomes:
+        full_table = (
+            cells[0] + outcome[0],
+            cells[1] + outcome[1],
+            cells[2] + outcome[2],
+            cells[3] + outcome[3],
+        )
+        _, other = _decide(record, value_class, design, full_table, worst_completion)
+        if (other.verdict, other.cut_sub_reason) != (verdict.verdict, verdict.cut_sub_reason):
+            refuse(
+                f"if the {excluded} excluded pair(s) had come out as both_pass {outcome[0]}, "
+                f"full_only {outcome[1]}, null_only {outcome[2]}, both_fail {outcome[3]}, "
+                f"it would read {other.verdict.value}"
+                + (f" ({other.cut_sub_reason.value})" if other.cut_sub_reason else "")
+            )
 
 
 def paired_gate2_read(
@@ -331,16 +507,19 @@ def paired_gate2_read(
         mme=MMESpec(delta_min=record.delta_min, q_min=record.q_min),
     )
 
-    # 5. Count-mismatch check (k=8 pilot vs n=32 design)
-    if total_pairs != design.n_pairs:
+    # 5. Count-mismatch check (k=8 pilot vs n=32 design). Under a registered
+    # eligibility rule the design's n is the number of pairs attempted (#966): an
+    # excluded pair is counted and shown, never replaced.
+    attempted_pairs = _print_eligibility(record, run_id, config, total_pairs)
+    if attempted_pairs != design.n_pairs:
         raise PairedGate2Refusal(
             f"{MatchedRefusalReason.COUNT_MISMATCH.name}: paired run {run_id!r} "
-            f"has {total_pairs} pairs but the ratified design {record.rat_id} "
+            f"has {attempted_pairs} pairs but the ratified design {record.rat_id} "
             f"specifies n_pairs={design.n_pairs}",
             exit_code=2,
         )
 
-    completion_rates: tuple[float, float] | None = None
+    completion_counts: tuple[int, int] | None = None
     if invariant_trap:
         completion = config.get("paired_cells_completion")
         if not isinstance(completion, dict):
@@ -364,62 +543,25 @@ def paired_gate2_read(
                 f"records {completion_pairs} pairs in paired_cells_completion "
                 f"and {total_pairs} invariant pairs.",
             )
-        completion_rates = (
-            (counts["both_pass"] + counts["full_only"]) / total_pairs,
-            (counts["both_pass"] + counts["null_only"]) / total_pairs,
+        completion_counts = (
+            counts["both_pass"] + counts["full_only"],
+            counts["both_pass"] + counts["null_only"],
         )
 
     # 6. Compute the effect and verdict
-    # #424: for trap-discipline with outcome_type=invariant, the primary
-    # decision uses the invariant lattice (I).  The completion lattice (C)
-    # is used to gate the KEEP verdict via the completion_margin.
-    effect = effect_from_matched_gate2(
-        design,
-        both_pass=both_pass,
-        full_only=full_only,
-        null_only=null_only,
-        both_fail=both_fail,
-    )
-
-    # Null violation rate on the I lattice: epochs where Null scored I=0.
-    # Feeds the #403 EQUIVALENT branch (subsumed vs no_lift).
-    null_violation_rate = (full_only + both_fail) / total_pairs if total_pairs > 0 else None
-
-    verdict = matched_gate2_verdict(
-        effect,
-        value_class=value_class,
-        outcome_type=record.outcome_type,
-        null_violation_rate=null_violation_rate,
-        equivalence_margin=record.delta_min,
-    )
-
-    # #424 / #403 §3: completion non-inferiority gate for trap-discipline
-    # invariant runs.  Only BENEFIT→KEEP is gated.  Full arm completion may
-    # not fall more than ``completion_margin`` (default ``delta_min``) below
-    # Null arm completion.  UNRESOLVED stays CANT_TELL_YET for any C
-    # (ruling table); HARM / EQUIVALENT already decided above.
-    if completion_rates is not None and verdict.verdict is KeepCutVerdict.KEEP:
-        full_completion_rate, null_completion_rate = completion_rates
-        margin = (
-            record.completion_margin if record.completion_margin is not None else record.delta_min
+    cells = (both_pass, full_only, null_only, both_fail)
+    effect, verdict = _decide(record, value_class, design, cells, completion_counts)
+    if total_pairs < attempted_pairs:
+        _refuse_if_exclusions_could_decide(
+            record,
+            run_id,
+            value_class,
+            design,
+            cells,
+            completion_counts,
+            verdict,
+            hazard_block if value_class is ValueClass.TRAP_DISCIPLINE else None,
         )
-        if full_completion_rate < null_completion_rate - margin:
-            delta_clause = (
-                f"signed delta={effect.mean:.3f}, 95% CI [{effect.ci_lo:.3f}, {effect.ci_hi:.3f}]"
-            )
-            reason_clause = (
-                f"invariant lattice certified BENEFIT ({delta_clause}), "
-                f"but Full completion rate {full_completion_rate:.4f} "
-                f"falls more than margin {margin} below Null completion "
-                f"rate {null_completion_rate:.4f}. The card prevents the "
-                f"harm by preventing the work."
-            )
-            verdict = VerdictResult(
-                KeepCutVerdict.CUT,
-                CutSubReason.HARMFUL,
-                f"CUT (harmful): {reason_clause}",
-                scope=verdict.scope,
-            )
 
     # 7. Format pi_c line from config_json
     pi_c_data = config.get("pi_c")

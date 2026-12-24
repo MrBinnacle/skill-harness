@@ -135,6 +135,8 @@ class TestEvidenceRepoSurface:
             "metric_identity.py",
             # #501: structural outcome covariates, recorded and never an oracle.
             "structural_covariates.py",
+            # migration 1500: #966, every launched paired epoch and its ending.
+            "paired_attempts.py",
         }
         found = {f.name for f in EVIDENCE_REPO_DIR.glob("*.py") if f.name != "__init__.py"}
         assert found == registered, (

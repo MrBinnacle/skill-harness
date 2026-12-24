@@ -21,7 +21,8 @@ from typing import Any
 
 import pytest
 
-from skill_harness.subject.pi.runner import EpochExecutionError, run_paired_evaluation
+from skill_harness.subject.ingest import NoEligiblePairsError
+from skill_harness.subject.pi.runner import run_paired_evaluation
 from tests import test_subject_pi_runner as runner_tests
 from tests.test_subject_pi_runner import FakePi, _install, _spec
 
@@ -115,7 +116,7 @@ def test_epoch_without_an_assistant_turn_refuses_before_evidence(
     fake = _reshaping_fake(tmp_path, skills, arm, _without_assistant_turns)
     _install(monkeypatch, fake)
 
-    with pytest.raises(EpochExecutionError, match=rf"{arm} epoch 0 reported runtime status"):
+    with pytest.raises(NoEligiblePairsError, match=rf"{arm} stop_reason_missing"):
         run_paired_evaluation(_spec(tmp_path, skills), conn)
 
     assert _assistant_stop_reasons(fake.reshaped[0]) == []
