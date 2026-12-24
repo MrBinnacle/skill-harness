@@ -5,11 +5,15 @@
 `ParsedEvalLog` seam. **Generator:** `scripts/mutation_receipt.py --select pi-`.
 **Machine-readable record:** `docs/assurance/pi-adapter-refusal-mutation-receipt.json`.
 **Pinned by content, not by commit:** `src/skill_harness/subject/pi/launcher.py`
-at `sha256:d334d5920b48230d692f69417e7482c783a39714ee7991e713c38e8eaaf27794` and
+at `sha256:3e9a3fbc825ed1cea7283d18b424bb43699853b5c9112fd77ce8bbfa70484c43` and
 `src/skill_harness/subject/pi/parser.py` at
 `sha256:efebd515b2d48daaa7897f6e9a74af3cdda33b3b2d94c06b843baa3b884c61a5`.
-**Commit at generation:** `fa7d841` — informational only; currency is checked
+**Commit at generation:** `28e214a` — informational only; currency is checked
 against the digests above by `tests/test_mutation_receipt.py`.
+
+**Regenerated 2026-12-24 for #770.** A version probe that times out or cannot start is now a `PiLaunchError`.
+All three registered mutants were killed again at `28e214a`, by the registered detectors, and every
+clean baseline passed first.
 
 **Regenerated 2026-12-24 for #966.** The parser now reads the model each response reported and salvages the cost of an epoch it cannot parse.
 All three registered mutants were killed again at `fa7d841`, by the registered detectors, and every

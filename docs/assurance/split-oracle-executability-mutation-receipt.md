@@ -11,13 +11,13 @@
 `src/skill_harness/subject/paired_launch.py` at
 `sha256:8538f6a799892d55ec3f8ca0efce6c9187e8730daff750475d7a1dab2c20db2c`, and
 `src/skill_harness/subject/pi/runner.py` at
-`sha256:7131f7789f725e6e115cebc2531d9cceeb6d381ebb7e27415073501ee8f98d5f`.
-**Commit at generation:** `a58df45` - informational only. Currency is checked against the
+`sha256:03758b484808577b55a89809756ca842c434a3de7d08becd42ea21b4ac54b1e7`.
+**Commit at generation:** `28e214a` - informational only. Currency is checked against the
 digests above by `tests/test_mutation_receipt.py`. **Python:** 3.13.18.
 
 **Regenerated 2026-12-24 for #770, #890 and #891.** The Pi driver now compares the runtime and
 every `SKILL.md` with the pin at each epoch, and refuses an output that holds a provider secret. The skill copy no longer takes its path from the frontmatter name (#888).
-All ten registered mutants were killed again at `a58df45`, by the registered detectors, and every
+All ten registered mutants were killed again at `28e214a`, by the registered detectors, and every
 clean baseline passed first. The new refusals have their own tests, not registered mutants.
 
 **Regenerated 2026-12-24 for #966.** Ingest, preflight and the Pi driver gained the registered eligibility rule. M-S1's anchor follows the reworded line.
