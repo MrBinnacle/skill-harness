@@ -5,9 +5,9 @@
         "baseline_passes": true,
         "exit_code": 0,
         "module_file": "<temporary worktree root>/M-R6/src/skill_harness/subject/pi/runner.py",
-        "source_digest": "16e608202704e2e55d6db429f8f44ca671d728f6ef30cfbd74ee1af6dff5ff87",
+        "source_digest": "7131f7789f725e6e115cebc2531d9cceeb6d381ebb7e27415073501ee8f98d5f",
         "tests_collected": 2,
-        "worktree_head": "fa7d8414774cb036236d45e5b89e2b16f8ed5f05"
+        "worktree_head": "a58df45db790492242902fb17ede3a330f8d8b46"
       },
       "description": "the driver stops comparing the declared parser identity: an undeclared evidence pipeline passes the pre-spend gate and reaches spend",
       "killing_assertions": [
@@ -18,9 +18,9 @@
         "digests_differ": true,
         "exit_code": 1,
         "module_file": "<temporary worktree root>/M-R6/src/skill_harness/subject/pi/runner.py",
-        "source_digest": "50af726759bdae94a2af41692e7cc62026d8592cb6365b49a8a593b67e73cdf4",
+        "source_digest": "a3cf123c9ffa1a47dea9cd0ee239ccf4285208dd572ef18cc950717de9fb3ce8",
         "tests_collected": 2,
-        "worktree_head": "fa7d8414774cb036236d45e5b89e2b16f8ed5f05"
+        "worktree_head": "a58df45db790492242902fb17ede3a330f8d8b46"
       },
       "mutant_id": "M-R6",
       "notes": [],
@@ -36,9 +36,9 @@
         "baseline_passes": true,
         "exit_code": 0,
         "module_file": "<temporary worktree root>/M-R7/src/skill_harness/subject/pi/runner.py",
-        "source_digest": "16e608202704e2e55d6db429f8f44ca671d728f6ef30cfbd74ee1af6dff5ff87",
+        "source_digest": "7131f7789f725e6e115cebc2531d9cceeb6d381ebb7e27415073501ee8f98d5f",
         "tests_collected": 1,
-        "worktree_head": "fa7d8414774cb036236d45e5b89e2b16f8ed5f05"
+        "worktree_head": "a58df45db790492242902fb17ede3a330f8d8b46"
       },
       "description": "the nonzero-returncode refusal no longer fires: a crashed epoch is parsed and ingested as if it had run",
       "killing_assertions": [
@@ -49,9 +49,9 @@
         "digests_differ": true,
         "exit_code": 1,
         "module_file": "<temporary worktree root>/M-R7/src/skill_harness/subject/pi/runner.py",
-        "source_digest": "e1ee3e2d15390dec82016cacac54add76eafdf6df2fb4d253598811159084050",
+        "source_digest": "c6af83bda5bce0ab6b8a853fdbada667d90f75cf01e4e64d05e1f479d39e95a5",
         "tests_collected": 1,
-        "worktree_head": "fa7d8414774cb036236d45e5b89e2b16f8ed5f05"
+        "worktree_head": "a58df45db790492242902fb17ede3a330f8d8b46"
       },
       "mutant_id": "M-R7",
       "notes": [],
@@ -68,7 +68,7 @@
         "module_file": "<temporary worktree root>/M-R4/src/skill_harness/subject/pi/launcher.py",
         "source_digest": "d334d5920b48230d692f69417e7482c783a39714ee7991e713c38e8eaaf27794",
         "tests_collected": 2,
-        "worktree_head": "fa7d8414774cb036236d45e5b89e2b16f8ed5f05"
+        "worktree_head": "a58df45db790492242902fb17ede3a330f8d8b46"
       },
       "description": "the version probe stops wrapping the container prefix: the pin names the host binary's version while the epoch runs the container's copy",
       "killing_assertions": [
@@ -82,7 +82,7 @@
         "module_file": "<temporary worktree root>/M-R4/src/skill_harness/subject/pi/launcher.py",
         "source_digest": "2d4e5016201099768b9fdf2161272f8f61c6536779616b5de08921b4a218abdb",
         "tests_collected": 2,
-        "worktree_head": "fa7d8414774cb036236d45e5b89e2b16f8ed5f05"
+        "worktree_head": "a58df45db790492242902fb17ede3a330f8d8b46"
       },
       "mutant_id": "M-R4",
       "notes": [],
@@ -98,23 +98,22 @@
         "baseline_passes": true,
         "exit_code": 0,
         "module_file": "<temporary worktree root>/M-R5/src/skill_harness/subject/pi/runner.py",
-        "source_digest": "16e608202704e2e55d6db429f8f44ca671d728f6ef30cfbd74ee1af6dff5ff87",
+        "source_digest": "7131f7789f725e6e115cebc2531d9cceeb6d381ebb7e27415073501ee8f98d5f",
         "tests_collected": 2,
-        "worktree_head": "fa7d8414774cb036236d45e5b89e2b16f8ed5f05"
+        "worktree_head": "a58df45db790492242902fb17ede3a330f8d8b46"
       },
       "description": "the driver stops passing its container to the version probe: the helper stays correct and the measured version still names the host",
       "killing_assertions": [
-        "tests/test_subject_pi_runner.py::test_runtime_version_is_measured_across_the_container_boundary",
-        "tests/test_subject_pi_runner.py::test_container_version_mismatch_refuses_before_any_epoch"
+        "tests/test_subject_pi_runner.py::test_runtime_version_is_measured_across_the_container_boundary"
       ],
       "mutant": {
         "compiles": true,
         "digests_differ": true,
         "exit_code": 1,
         "module_file": "<temporary worktree root>/M-R5/src/skill_harness/subject/pi/runner.py",
-        "source_digest": "157c50387d4ee2ad9cdea6d72b621045c5b04fde5f7ea7ecabc23eacfb92f536",
+        "source_digest": "1d4e694cb7393918f5b31b3e6046f7506e5f608a70ba2373aa316ce6bc13f016",
         "tests_collected": 2,
-        "worktree_head": "fa7d8414774cb036236d45e5b89e2b16f8ed5f05"
+        "worktree_head": "a58df45db790492242902fb17ede3a330f8d8b46"
       },
       "mutant_id": "M-R5",
       "notes": [],
@@ -126,21 +125,21 @@
       "verdict": "KILLED"
     }
   ],
-  "commit_under_test": "fa7d8414774cb036236d45e5b89e2b16f8ed5f05",
+  "commit_under_test": "a58df45db790492242902fb17ede3a330f8d8b46",
   "commit_under_test_is_informational": "A rebase rewrites this and later commits move HEAD past it. The authoritative pin is target_digests; currency is checked against those.",
   "production_tree_digest_after": {
     "src/skill_harness/subject/pi/launcher.py": "d334d5920b48230d692f69417e7482c783a39714ee7991e713c38e8eaaf27794",
-    "src/skill_harness/subject/pi/runner.py": "16e608202704e2e55d6db429f8f44ca671d728f6ef30cfbd74ee1af6dff5ff87"
+    "src/skill_harness/subject/pi/runner.py": "7131f7789f725e6e115cebc2531d9cceeb6d381ebb7e27415073501ee8f98d5f"
   },
   "production_tree_digest_before": {
     "src/skill_harness/subject/pi/launcher.py": "d334d5920b48230d692f69417e7482c783a39714ee7991e713c38e8eaaf27794",
-    "src/skill_harness/subject/pi/runner.py": "16e608202704e2e55d6db429f8f44ca671d728f6ef30cfbd74ee1af6dff5ff87"
+    "src/skill_harness/subject/pi/runner.py": "7131f7789f725e6e115cebc2531d9cceeb6d381ebb7e27415073501ee8f98d5f"
   },
   "production_tree_unchanged": true,
   "python": "3.13.18",
   "target_digests": {
     "src/skill_harness/subject/pi/launcher.py": "d334d5920b48230d692f69417e7482c783a39714ee7991e713c38e8eaaf27794",
-    "src/skill_harness/subject/pi/runner.py": "16e608202704e2e55d6db429f8f44ca671d728f6ef30cfbd74ee1af6dff5ff87"
+    "src/skill_harness/subject/pi/runner.py": "7131f7789f725e6e115cebc2531d9cceeb6d381ebb7e27415073501ee8f98d5f"
   },
   "target_files": [
     "src/skill_harness/subject/pi/launcher.py",
