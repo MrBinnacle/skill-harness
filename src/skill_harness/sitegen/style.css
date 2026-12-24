@@ -488,6 +488,12 @@ footer {
     padding: 16px 0 8px;
   }
 
+  /* Let the existing navigation fit on narrow screens without reducing any
+   * 44px link target. Keep wrapping at widths where the links need it. */
+  .landing nav ul {
+    gap: 4px 8px;
+  }
+
   .landing h1 {
     margin: 8px 0;
   }

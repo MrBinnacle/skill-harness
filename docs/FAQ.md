@@ -31,17 +31,17 @@ The paired runs use a frontier model as the subject; you supply either an `ANTHR
 
 ## Can I run it for free, or in CI?
 
-Yes. `skill-harness skill audit path/to/SKILL.md` is fully offline — no API key, no cost. It runs a structural check against Anthropic's authoring spec and previews what a paid run could and couldn't measure about the skill. `--strict` exits non-zero on warnings, so it drops into CI as a gate. The paid `run` commands are dry-run by default; `--execute` is required to spend, with per-run and daily budget caps.
+Yes. `skill-harness skill audit path/to/SKILL.md` needs no API key or model call. The first token count needs the public tokenizer vocabulary; without it the audit reports cost as `UNMEASURED` (version 0.4.0 stops with a traceback instead). `--strict` exits non-zero on warnings. From 0.5.0, `skill init` calls a model only with `--call-model`; version 0.4.0 makes that paid call with no flag. Ablation and Pi paired execution spend only with `--execute`. Pi paired execution has no enforced cap or ledger, and other accounting limitations remain. See the [operating envelope](../README.md#5-how-do-i-use-it).
 
 ## How is this different from other skill evals?
 
-Three properties the certification-style tools don't have:
+Three properties to look for in a skill-evaluation instrument:
 
 1. **A control arm** — every measurement is with-vs-without, not a score in a vacuum.
 2. **An honest failure mode** — when the evidence is weak, the answer is `UNMEASURED`, stored and first-class, never an estimate.
 3. **A paper trail** — evidence admissibility is checked and snapshotted at write time in an append-only store; inadmissible data is kept but never aggregated.
 
-If you want the most *featureful* skill benchmarking today, other tools have more surface. Use this one when what you care about is whether the number deserves to exist. The full comparison table is in the [README](../README.md#how-it-compares).
+If you want the most *featureful* skill benchmarking today, other tools have more surface. Use this one when what you care about is whether the number deserves to exist. See [other tools in this area](other-tools-in-this-area.md) for the scoped comparison.
 
 ## Why should I trust a number from it?
 
