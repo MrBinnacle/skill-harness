@@ -106,6 +106,7 @@ def _print_eligibility(
     """
     block = config.get("eligibility")
     if record.eligibility is None and block is None:
+        _console.print("No eligibility rule registered: which model answered was not checked.")
         return compared_pairs
     registered = record.eligibility.model_dump(mode="json") if record.eligibility else None
     applied = block.get("rule") if isinstance(block, dict) else None
@@ -248,25 +249,35 @@ def _refuse_if_exclusions_could_decide(
         key=max,
         reverse=True,  # one-sided outcomes first: they are the likeliest to differ
     )
-    # Worst case for a KEEP: every excluded pair completed in Null only.
-    worst_completion = (
-        None
+    # The completion margin is monotone, so its two extremes decide it: every excluded
+    # pair completed in Null only (worst for a KEEP) or in Full only (worst for a CUT).
+    completions = (
+        [("", None)]
         if completion_counts is None
-        else (completion_counts[0], completion_counts[1] + excluded)
+        else [
+            (
+                " and completed in Null only",
+                (completion_counts[0], completion_counts[1] + excluded),
+            ),
+            (
+                " and completed in Full only",
+                (completion_counts[0] + excluded, completion_counts[1]),
+            ),
+        ]
     )
-    for outcome in outcomes:
+    for outcome, (completed, completion) in itertools.product(outcomes, completions):
         full_table = (
             cells[0] + outcome[0],
             cells[1] + outcome[1],
             cells[2] + outcome[2],
             cells[3] + outcome[3],
         )
-        _, other = _decide(record, value_class, design, full_table, worst_completion)
+        _, other = _decide(record, value_class, design, full_table, completion)
         if (other.verdict, other.cut_sub_reason) != (verdict.verdict, verdict.cut_sub_reason):
             refuse(
                 f"if the {excluded} excluded pair(s) had come out as both_pass {outcome[0]}, "
-                f"full_only {outcome[1]}, null_only {outcome[2]}, both_fail {outcome[3]}, "
-                f"it would read {other.verdict.value}"
+                f"full_only {outcome[1]}, null_only {outcome[2]}, both_fail {outcome[3]}"
+                f"{completed}, it would read {other.verdict.value}"
                 + (f" ({other.cut_sub_reason.value})" if other.cut_sub_reason else "")
             )
 

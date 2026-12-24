@@ -139,6 +139,8 @@ def rule_from_mapping(raw: Mapping[str, Any]) -> PairedEligibilityRule:
 
     :raises EligibilityRuleError: a field is missing, unknown or inconsistent.
     """
+    if not isinstance(raw, Mapping):
+        raise EligibilityRuleError(f"eligibility must be a mapping, not {type(raw).__name__}")
     fields = dict(raw)
     for name in ("fallback_models", "accepted_stop_reasons"):
         if name in fields:

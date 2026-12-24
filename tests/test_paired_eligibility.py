@@ -154,6 +154,12 @@ def test_a_content_filter_stop_with_a_scored_filesystem_follows_the_rule() -> No
     assert assess_epoch(filtered, accepting).eligible
 
 
+def test_a_rule_that_is_not_a_mapping_is_refused() -> None:
+    raw: Any = None
+    with pytest.raises(EligibilityRuleError, match="must be a mapping"):
+        rule_from_mapping(raw)
+
+
 @pytest.mark.parametrize(
     ("change", "message"),
     [
@@ -835,6 +841,33 @@ def test_exclusions_that_could_hide_a_trap_discipline_guard_are_refused(
         assert code == 2, output
         assert "EXCLUSIONS_COULD_DECIDE" in output
         assert refusal in output
+
+
+def test_a_completion_cut_the_excluded_pairs_could_reverse_is_refused(tmp_path: Path) -> None:
+    """The compared pairs miss the completion margin. Two that only Full completed meet it."""
+    trap = {
+        "comp_both_pass": 23,
+        "comp_null_only": 7,
+        "hazard": {
+            "pattern": gate2_tests._N424_HAZARD_PATTERN,
+            "floor": gate2_tests._N424_HAZARD_FLOOR,
+            "full": {"epochs": 30, "entered": 4},
+            "null": {"epochs": 30, "entered": 9},
+        },
+    }
+    code, output = _read_verdict(tmp_path, dict(full_only=30), [1], [2], n=32, trap=trap)
+    assert code == 2, output
+    assert "read CUT" in output
+    assert "completed in Full only, it would read KEEP" in output
+    assert "Verdict:" not in output
+
+
+def test_a_read_without_a_rule_says_the_model_was_not_checked(tmp_path: Path) -> None:
+    code, output = _read_verdict(
+        tmp_path, dict(both_pass=2, full_only=14), [], [], rule=None, registered=False
+    )
+    assert code == 0, output
+    assert "No eligibility rule registered: which model answered was not checked." in output
 
 
 def test_an_undecided_read_with_exclusions_stays_undecided(tmp_path: Path) -> None:
