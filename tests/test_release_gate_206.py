@@ -316,7 +316,8 @@ def _script_with_declared_row(
     The requirements table lives in the script, which is the repo. A test
     cannot add a production row (#735 forbids that for this ticket), so the
     declared-replacement lane copies the script and inserts a row. The copy
-    is still the shipped lookup logic; only the declaration differs.
+    is still the shipped lookup logic; only the declaration differs. The row
+    goes last, so it replaces a shipped row for the same line.
     """
     text = GATE.read_text(encoding="utf-8")
     if issues == ():
@@ -332,7 +333,8 @@ def _script_with_declared_row(
         "in the form this module's copy helper inserts into"
     )
     copy = tmp_path / f"release_gate_{line.replace('.', '_')}.py"
-    copy.write_text(text.replace(needle, needle + row, 1), encoding="utf-8")
+    end = text.index("\n}\n", text.index(needle)) + 1
+    copy.write_text(text[:end] + row + text[end:], encoding="utf-8")
     return copy
 
 
@@ -439,21 +441,21 @@ def test_unknown_minor_line_fails_closed_with_not_run_for_g7_and_g8(tmp_path: Pa
     ``SKIPPED``: a gate with no declared requirement has not been waived, it
     has been refused.
 
-    #742 declared the 0.4 row, so this case moved from 0.4.0 to 0.5.0, the
+    #953 declared the 0.5 row, so this case moved from 0.5.0 to 0.6.0, the
     next line with no declared requirement.
     """
-    root = _seed_tree(tmp_path, "0.5.0")
+    root = _seed_tree(tmp_path, "0.6.0")
     result = _run_gate(root, issue_states={}, workflow_runs=[])
 
     assert result.returncode == 1, result.stdout + result.stderr
     assert "RELEASE GATE: BLOCKED" in result.stdout, result.stdout + result.stderr
-    assert "G7: NOT RUN, no assurance requirement is declared for the 0.5 line" in (
+    assert "G7: NOT RUN, no assurance requirement is declared for the 0.6 line" in (
         result.stdout
     ), result.stdout + result.stderr
-    assert "G8: NOT RUN, no assurance requirement is declared for the 0.5 line" in (
+    assert "G8: NOT RUN, no assurance requirement is declared for the 0.6 line" in (
         result.stdout
     ), result.stdout + result.stderr
-    assert "add a row to ASSURANCE_REQUIREMENTS before releasing 0.5.x" in (result.stdout), (
+    assert "add a row to ASSURANCE_REQUIREMENTS before releasing 0.6.x" in (result.stdout), (
         result.stdout + result.stderr
     )
     assert "G7: SKIPPED" not in result.stdout
@@ -472,7 +474,7 @@ def test_unknown_minor_line_fails_closed_with_not_run_for_g7_and_g8(tmp_path: Pa
 def test_unknown_minor_line_blocks_even_a_patch_release(tmp_path: Path) -> None:
     """The same fail-closed rule on another undeclared line.
 
-    Differential pair with the 0.5 case above: identical GitHub state, the
+    Differential pair with the 0.6 case above: identical GitHub state, the
     only difference is the declared version. Before #735 a 0.2.x patch was
     exempt because ``_is_zero_three`` was false; after #735 an undeclared
     line blocks, whatever its patch number. That is the intended outcome.

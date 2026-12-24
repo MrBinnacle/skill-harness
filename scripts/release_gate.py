@@ -119,6 +119,12 @@ ASSURANCE_REQUIREMENTS: dict[str, AssuranceRequirement] = {
         issues=(570, 732, 736, 691, 764, 797, 792, 793, 794, 795, 796),
         g8_required=True,
     ),
+    # Decided on #953 (2026-12-24, issuecomment-8023911473) under the #742 rule,
+    # with a reason for each open bug left out. Change the row there first.
+    "0.5": AssuranceRequirement(
+        issues=(770, 888, 890, 891, 948, 966, 969),
+        g8_required=True,
+    ),
     # Later lines are declared here when their assurance phase is decided.
     # Absence of a row fails closed: G7 and G8 each report NOT RUN and the
     # gate blocks. Declaring a row is how a line becomes releasable. From

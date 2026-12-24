@@ -454,8 +454,8 @@ def skill_audit(
         " estimate."
     )
     _console().print(
-        "  Judge-graded axes: require a calibrated (judge, axis) pair — none exists"
-        " in a fresh install → UNMEASURED until you run `calibrate`."
+        "  Judge-graded axes: require a calibrated (judge, axis) pair. This version"
+        " cannot save one yet (#983) → UNMEASURED."
     )
     # Cost figures sit beside evaluability — never a standalone quoteable block.
     # Mechanical only: arithmetic on text, not a measure of skill effect.
