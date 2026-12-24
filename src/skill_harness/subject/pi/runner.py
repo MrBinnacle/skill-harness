@@ -153,7 +153,7 @@ class PiPairedRunError(Exception):
 class RuntimeVersionMismatchError(PiPairedRunError):
     """The live Pi runtime is not the declared one, or not the one the run started with.
 
-    Refuses before the epoch it would have affected is launched.
+    Checked before spend, and before and after every launch.
     """
 
 
@@ -161,10 +161,11 @@ class SkillChangedDuringRunError(PiPairedRunError):
     """A roster member's SKILL.md is no longer the file the pre-spend check read (#890)."""
 
 
-class SecretInEvidenceError(PiParseError):
-    """A provider secret appears in what an epoch would store (#891).
+class SecretInEvidenceError(PiPairedRunError):
+    """A provider secret appears in what the run would store (#891).
 
-    The message names the variable and never carries its value.
+    The message names the variable and never carries its value, so it is not a
+    ``PiParseError``: the CLI hides the text of those, and the operator needs this one.
     """
 
 
@@ -312,7 +313,8 @@ def validate_pre_spend(spec: PairedRunSpec) -> PreSpendValidation:
        provider request: it measures the binary and spends nothing);
     4. each arm's roster, built and validated independently;
     5. cross-arm symmetry, which no other caller performs;
-    6. the arm-shared pin, constructed once and reused by both arms.
+    6. the arm-shared pin, constructed once and reused by both arms, which must
+       not hold a ``secret_env`` value.
 
     :raises SplitOracleUnsupportedError: the spec names a split-oracle scorer,
         which one oracle command cannot satisfy.
@@ -324,6 +326,7 @@ def validate_pre_spend(spec: PairedRunSpec) -> PreSpendValidation:
         one.
     :raises PiRosterError: an arm's roster is invalid, or the two arms are
         not Full = Null + treatment.
+    :raises SecretInEvidenceError: the pin holds a ``secret_env`` value.
     """
     if spec.scorer_name in _SPLIT_SCORERS:
         raise SplitOracleUnsupportedError(
@@ -363,6 +366,15 @@ def validate_pre_spend(spec: PairedRunSpec) -> PreSpendValidation:
     verify_pair_symmetry(full_roster, null_roster, treatment)
 
     pin = _pin_for(spec, runtime_version, null_roster)
+    # The pin is stored with every epoch, so a secret in it would be refused after spend.
+    pinned = pin.canonical_json()
+    for name, value in spec.secret_env.items():
+        if value and json.dumps(value)[1:-1] in pinned:
+            raise SecretInEvidenceError(
+                f"the value of {name} also appears in the harness pin, which is stored with "
+                "every epoch (its paths, declared_env, model or versions). If it is not a "
+                "secret, move it from secret_env_names to declared_env"
+            )
 
     return PreSpendValidation(
         parser=parser,
@@ -400,12 +412,12 @@ def _refuse_changed_skills(spec: PairedRunSpec, validated: PreSpendValidation) -
 
 
 def _refuse_changed_apparatus(spec: PairedRunSpec, validated: PreSpendValidation) -> None:
-    """The per-epoch check, before the launch: same runtime (#770), same skills (#890)."""
+    """Run before and after each launch: same runtime (#770), same skills (#890)."""
     live = measure_pi_version(spec.pi_bin, container=spec.container)
     if live != validated.pin.runtime_version:
         raise RuntimeVersionMismatchError(
             f"live Pi runtime {live!r} != {validated.pin.runtime_version!r}, measured when this "
-            "run started; REFUSE before the next epoch"
+            "run started; REFUSE"
         )
     _refuse_changed_skills(spec, validated)
 
@@ -629,9 +641,13 @@ def _run_one_epoch(
     if launch.returncode != 0:
         return failed(UnmeasurableReason.HARNESS_FAILURE, f"exited {launch.returncode}")
     try:
-        _refuse_changed_skills(spec, validated)
-    except (SkillChangedDuringRunError, PiRosterError) as exc:
+        _refuse_changed_apparatus(spec, validated)
+    except (SkillChangedDuringRunError, RuntimeVersionMismatchError, PiRosterError) as exc:
         failed(UnmeasurableReason.GUARD_REFUSED, f"{type(exc).__name__}: {exc}")
+        raise
+    except PiLaunchError as exc:
+        # The version could not be read, so what ran is unknown rather than wrong.
+        failed(UnmeasurableReason.HARNESS_FAILURE, str(exc))
         raise
 
     try:
@@ -649,7 +665,7 @@ def _run_one_epoch(
         return settle(_parse(spec, validated, condition=condition, epoch=epoch, score=score))
     except CaptureIncompleteError as exc:
         return failed(UnmeasurableReason.CAPTURE_UNPARSED, str(exc))
-    except PiParseError as exc:
+    except (PiParseError, SecretInEvidenceError) as exc:
         failed(UnmeasurableReason.GUARD_REFUSED, f"{type(exc).__name__}: {exc}")
         raise
 

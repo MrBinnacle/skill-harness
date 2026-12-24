@@ -163,6 +163,10 @@ def measure_pi_version(pi_bin: str, *, container: ContainerSpec | None = None) -
         raise PiExecutableNotFoundError(
             f"Pi binary not found on the {where} execution boundary: {pi_bin}"
         ) from exc
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise PiLaunchError(
+            f"{pi_bin} --version did not run on the {where} execution boundary: {exc}"
+        ) from exc
     if proc.returncode != 0 or not proc.stdout.strip():
         raise PiExecutableNotFoundError(
             f"{pi_bin} --version failed on the {where} execution boundary "
