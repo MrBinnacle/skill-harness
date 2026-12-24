@@ -180,6 +180,7 @@ record too little spend after a crash or a budget stop (#917, #918).
 - **`calibrate --execute` refuses an unregistered judge before the first judge call (#983).**
   It used to pay for every pair and then fail on the database write. No command registers
   a judge yet, so this version cannot save a calibration from the command line.
+  `skill audit` says so instead of telling you to run `calibrate`.
 - **An audited store refuses a paired run or ingest under a metric version it has not
   registered.** `metric_versions` is append-only. After an upgrade that moved the oracle
   metric version, the first paired ingest registered the new version unaudited beside

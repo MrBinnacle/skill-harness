@@ -35,8 +35,8 @@ Evaluability preflight — what a paid run could measure today:
 structure_score, verbosity (style-shaped only).
   Behavior-shaped claims (correctness, tool use, outcomes): no mechanical instrument in v0.1 → the
 recorded state would be UNMEASURED, not an estimate.
-  Judge-graded axes: require a calibrated (judge, axis) pair — none exists in a fresh install →
-UNMEASURED until you run `calibrate`.
+  Judge-graded axes: require a calibrated (judge, axis) pair. This version cannot save one yet
+(#983) → UNMEASURED.
   Standing cost (mechanical): UNMEASURED — frontmatter could not be parsed well enough to count the
 router listing line (see standing-cost-unparseable).
   Fired cost (mechanical): raw 68 tokens · calibrated 77 tokens (x1.128, measured range
