@@ -206,7 +206,8 @@ def run_case(mutant: Mutant, commit: str, workroot: Path) -> CaseResult:
             "tests_collected": _collected(out),
             "baseline_passes": code == 0,
         }
-        if not clean_module.startswith(str(tree)):
+        # By path part, not by prefix: tree M-1 must not accept a module from M-10 (#948).
+        if not Path(clean_module).resolve().is_relative_to(tree.resolve()):
             result.verdict = "INVALID_ISOLATION"
             result.notes.append(
                 f"module resolved to {recorded_path(clean_module, tree)!r}, outside the"
@@ -355,6 +356,14 @@ def main(argv: list[str] | None = None) -> int:
         )
     if not report["production_tree_unchanged"]:
         print("REFUSE: production tree changed during receipt generation", file=sys.stderr)
+        return 1
+    escaped = [c.mutant_id for c in cases if c.verdict == "INVALID_ISOLATION"]
+    if escaped:
+        print(
+            f"REFUSE: {', '.join(escaped)} INVALID_ISOLATION. The case tested another tree's "
+            "code, so this receipt attests to nothing.",
+            file=sys.stderr,
+        )
         return 1
     return 0
 

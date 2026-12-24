@@ -29,6 +29,7 @@ from typing import Any, cast
 import anthropic
 from pydantic import ValidationError
 
+from skill_harness.ablation.subject import served_as_requested
 from skill_harness.extractor.errors import ExtractorClaudeError
 from skill_harness.extractor.models import (
     ExtractedClause,
@@ -334,9 +335,10 @@ def _call_once(
     ``system`` and ``tools`` must be the same objects used to build the
     :class:`ExtractorInstrument` for this call.
 
-    :raises ExtractorClaudeError: On API error, missing tool block, a stop reason
-        other than ``tool_use``, wrong input type, or 'clauses' field of unexpected
-        type.  The last error is the transient anomaly that the retry path handles.
+    :raises ExtractorClaudeError: On API error, a response from another model, missing
+        tool block, a stop reason other than ``tool_use``, wrong input type, or 'clauses'
+        field of unexpected type.  The last error is the transient anomaly that the retry
+        path handles.
     """
     try:
         response = client.messages.create(
@@ -357,6 +359,13 @@ def _call_once(
         )
     except anthropic.APIError as exc:
         raise ExtractorClaudeError(f"Anthropic API error during clause extraction: {exc}") from exc
+
+    # The instrument record names the requested model, so another model's answer is refused.
+    if not isinstance(response.model, str) or not served_as_requested(model, response.model):
+        raise ExtractorClaudeError(
+            f"requested model {model!r}, but the response names {response.model!r}; "
+            "the extraction was billed and is not used"
+        )
 
     # Find the tool_use block.
     tool_use_block = None

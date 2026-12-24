@@ -65,6 +65,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`skill init` refuses clauses that another model extracted (#969).** The record names the
+  requested model, so a response from a different one is now an error instead of a wrong
+  record. A dated snapshot of the requested model is accepted. The call is still billed.
 - **A Pi paired run re-checks the runtime and the skills at every epoch (#770, #890).**
   Both were read once, before the first epoch, so a Pi upgrade or a `SKILL.md` edit during
   a long run was recorded as unchanged. The Pi version and every `SKILL.md` are now
@@ -165,6 +168,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`calibrate --execute` refuses an unregistered judge before the first judge call (#983).**
+  It used to pay for every pair and then fail on the database write. No command registers
+  a judge yet, so this version cannot save a calibration from the command line.
 - **An audited store refuses a paired run or ingest under a metric version it has not
   registered.** `metric_versions` is append-only. After an upgrade that moved the oracle
   metric version, the first paired ingest registered the new version unaudited beside

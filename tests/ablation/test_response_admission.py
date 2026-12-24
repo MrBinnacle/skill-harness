@@ -27,10 +27,12 @@ from skill_harness.storage.repositories.evidence.samples import insert_sample
 from tests.ablation.test_call_cost_accounting import (
     _ARM_MODEL,
     _EPS,
+    _OUTPUT_TOKENS,
     _BillingStore,
     _call_usd,
     _crashed,
     _dies,
+    _input_tokens,
 )
 from tests.ablation.test_resume_frozen_plan import _FROZEN_MODEL, _SKILL_A
 
@@ -134,6 +136,11 @@ def test_refused_response_is_recorded_and_charged_then_ends_the_run(
     )
     assert stored == (recorded_model or requested)
     assert store.scalar("SELECT COUNT(*) FROM oracle_verdicts WHERE run_id = ?", run_id) == 0
+    # The refused call keeps its token counts: the refusal comes after the cost write (#969).
+    assert store.runtime_row(
+        "SELECT input_tok, output_tok FROM cost_ledger WHERE run_id = ? ORDER BY ledger_id DESC",
+        run_id,
+    ) == (_input_tokens(call), _OUTPUT_TOKENS)
     samples_usd = sum(_call_usd(requested, c) for c in range(1, call + 1))
     assert abs(store.ledger_usd(run_id) - samples_usd) < _EPS
     assert abs(store.budget_usd(run_id) - store.billed_usd) < _EPS

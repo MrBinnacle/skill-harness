@@ -3033,6 +3033,9 @@ def calibrate_cmd(
 
     Defaults to dry-run (no DB writes). Use --execute to persist.
 
+    --execute refuses before the first judge call when JUDGE_ID is not registered in
+    the evidence DB. No command registers a judge yet (issue 983).
+
     Three-tier evidence admissibility (A34):
       N < 50    → rejected  (no write; exits with error)
       50-99     → conditional (write with credible-interval penalty)

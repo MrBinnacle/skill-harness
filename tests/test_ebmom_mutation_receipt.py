@@ -83,3 +83,27 @@ def test_a_run_outside_its_worktree_still_fails_and_records_no_host_path(
         s for s in recorded for root in (MODULE.REPO, Path.home(), tmp_path) if _names_root(s, root)
     ]
     assert len(leaked) == 0, "the case records a host root"
+
+
+def test_a_sibling_worktree_whose_name_extends_this_one_is_an_escape(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#948: ``M-1`` is a string prefix of ``M-10`` and not its parent."""
+    sibling = tmp_path / "work" / f"{MODULE.MUTANTS[0].mutant_id}0"
+    assert _run(tmp_path, monkeypatch, sibling).verdict == "INVALID_ISOLATION"
+
+
+@pytest.mark.parametrize(("verdict", "code"), [("INVALID_ISOLATION", 1), ("KILLED", 0)])
+def test_main_exits_nonzero_when_a_case_escaped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, verdict: str, code: int
+) -> None:
+    mutant = MODULE.MUTANTS[0]
+    result = MODULE.CaseResult(
+        mutant.mutant_id, mutant.obligation, mutant.description, mutant.selection, verdict
+    )
+    monkeypatch.setattr(
+        MODULE.subprocess, "run", lambda argv, **_: subprocess.CompletedProcess(argv, 0, b"", b"")
+    )
+    monkeypatch.setattr(MODULE, "MUTANTS", (mutant,))
+    monkeypatch.setattr(MODULE, "run_case", lambda m, c, w: result)
+    assert MODULE.main(["--out", str(tmp_path / "receipt.json")]) == code
