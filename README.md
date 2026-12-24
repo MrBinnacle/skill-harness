@@ -205,7 +205,8 @@ Set `ANTHROPIC_API_KEY` or `OPENROUTER_API_KEY`. Spending is a per-subcommand pr
 | `run evaluate-skill` | aggregates stored evidence, makes no model call | `--dry-run` reports what it would aggregate, then stops |
 | `run evaluate-paired` | read-only: no writes and no API calls | nothing; it declares neither flag |
 | `run process-read` | read-only: counts named process assertions over stored `.eval` logs, by assigned arm | nothing; it declares neither flag and conditions no verdict |
-| `run pi-paired` | dry-run: the pre-spend gate only, no epoch | `--execute` runs the Full and Null epochs and writes the pair |
+| `run pi-paired` | dry-run: the pre-spend gate only, no epoch | `--execute` runs the Full and Null epochs and writes the pair; `--recover` launches nothing and finishes the record of a run that stopped part-way |
+| `run paired-attempts` | read-only: lists every launched paired epoch, how it ended and what it cost | nothing; it declares neither flag |
 
 `run ablation` and `run pi-paired` are the `run` subcommands that spend, each only with
 `--execute`. `skill init` calls a model only with `--call-model`, whether or not

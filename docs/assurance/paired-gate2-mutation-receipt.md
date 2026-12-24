@@ -4,10 +4,14 @@
 **Generator:** `scripts/mutation_receipt.py --select 389`. **Machine-readable record:**
 `docs/assurance/paired-gate2-mutation-receipt.json`.
 **Pinned by content, not by commit:** `src/skill_harness/cli/paired_gate2.py` at
-`sha256:71bc7dd63340ae2fec952f85b440bb8f7c6c8363cc5b8fba8f93a92c396ffc44`.
-**Commit at generation:** `fc30770` — informational only. A rebase
+`sha256:4404b5fe3ca4cc460a7758bcbad26cb954300cc8db2ca76b6570bdc47c028ab7`.
+**Commit at generation:** `1b8dc0b` — informational only. A rebase
 rewrites it and later commits move HEAD past it, so currency is checked against the digest
-above by `tests/test_mutation_receipt.py`. **Python:** 3.13.17.
+above by `tests/test_mutation_receipt.py`. **Python:** 3.13.18.
+
+**Regenerated 2026-12-24 for #966.** The paired reader now applies the registered eligibility rule: the design's n is compared with the pairs attempted, and a decision the excluded pairs could change is refused. M-R2's anchor names the attempted count.
+Both registered mutants were killed again at `1b8dc0b`, by the registered detectors, and every
+clean baseline passed first.
 
 **Regenerated 2026-12-12 for #895.** The invariant outcome, hazard pattern and completion
 checks changed the paired reader. Both #389 mutants ran against the revised reader.

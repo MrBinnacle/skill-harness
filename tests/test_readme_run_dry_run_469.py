@@ -51,6 +51,7 @@ def test_the_run_group_holds_exactly_the_subcommands_the_readme_describes() -> N
         "ablation",
         "evaluate-skill",
         "evaluate-paired",
+        "paired-attempts",
         "pi-paired",
         "process-read",
     }
@@ -67,6 +68,7 @@ def test_only_ablation_and_pi_paired_take_execute() -> None:
     assert "--execute" not in _long_opts("evaluate-skill")
     assert "--execute" not in _long_opts("evaluate-paired")
     assert "--execute" not in _long_opts("process-read")
+    assert "--execute" not in _long_opts("paired-attempts")
 
 
 def test_evaluate_skill_takes_an_inverted_dry_run_opt_out() -> None:

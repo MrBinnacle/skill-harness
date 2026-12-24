@@ -14,6 +14,11 @@ ratified_date: "YYYY-MM-DD"
 gamma: 0.90
 delta_min: 0.20
 q_min: 0.70
+eligibility:
+  comparison: fixed-model
+  served_model: <subject-model-id>
+  accepted_stop_reasons: stop, max_tokens, model_length, content_filter
+  missing_stop_reason: exclude
 ---
 
 # RAT-0000 — <skill-slug> row-pick

@@ -50,6 +50,7 @@ import os
 import re
 import shlex
 import sqlite3
+import uuid
 from collections.abc import Iterable
 from enum import StrEnum
 from pathlib import Path
@@ -57,6 +58,7 @@ from typing import Any, Final
 
 from pydantic import BaseModel, ConfigDict
 
+from skill_harness.ablation.subject import served_as_requested
 from skill_harness.oc.gate2 import Gate2Design, MMESpec
 from skill_harness.oracles.calibration.cost_projection import project_pair_usd
 from skill_harness.ratification import RatRecord, check_execute_ratification, parse_rat_record
@@ -176,6 +178,10 @@ class PairedRunnerConfig(BaseModel):
     model: str
     n_pairs: int
     hazard: HazardBlock | None = None
+    #: #966: the record's eligibility rule, and the id the run's launched epochs
+    #: are stored under. None only in a block written before the rule existed.
+    eligibility: dict[str, Any] | None = None
+    study_id: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -810,6 +816,20 @@ def preflight_sized_run(
                     f"date (#421)."
                 )
 
+    # #966: which epochs count is decided before the run, never after seeing them.
+    if record.eligibility is None:
+        raise PairedLaunchRefusal(
+            f"{record.rat_id} registers no 'eligibility' block; the comparison, the served "
+            f"model, any allowed fallback and the accepted stop reasons must be registered "
+            f"before the run (#966). docs/ratifications/README.md gives the fields."
+        )
+    if not served_as_requested(bare_model, record.eligibility.served_model):
+        raise PairedLaunchRefusal(
+            f"{record.rat_id} registers eligibility.served_model "
+            f"{record.eligibility.served_model!r}, which is not the priced subject "
+            f"{bare_model!r}; every epoch would be excluded (#966)."
+        )
+
     model = resolve_direct_subject(bare_model)
 
     per_pair = project_pair_usd(
@@ -851,6 +871,8 @@ def preflight_sized_run(
         route=DIRECT_ROUTE,
         model=model,
         n_pairs=design.n_pairs,
+        eligibility=record.eligibility.model_dump(mode="json"),
+        study_id=uuid.uuid4().hex,
     )
     return record, design, config, worst_case
 

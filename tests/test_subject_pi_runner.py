@@ -36,8 +36,10 @@ from skill_harness.cli.main import cli
 from skill_harness.storage.migrations import open_evidence
 from skill_harness.subject.ingest import (
     ORACLE_METRIC_VERSION,
+    NoEligiblePairsError,
     NullArmContaminationError,
 )
+from skill_harness.subject.paired_eligibility import PairedEligibilityRule
 from skill_harness.subject.pi.launcher import ContainerSpec, ParserIdentityMismatchError
 from skill_harness.subject.pi.parser import MidEpochIdentityChangeError, parser_identity
 from skill_harness.subject.pi.roster import PiRosterError
@@ -56,6 +58,13 @@ from tests.test_subject_pi import (
 )
 
 RUNTIME_VERSION = "0.85.1"
+
+
+RULE = PairedEligibilityRule(
+    comparison="fixed-model",
+    served_model=MODEL,
+    accepted_stop_reasons=("stop", "max_tokens"),
+)
 
 
 class FakePi:
@@ -256,7 +265,14 @@ def _spec(
         expected_runtime_version=expected_runtime_version,
         declared_parser_identity=declared_parser_identity,
         route="openrouter",
+        eligibility=RULE,
     )
+
+
+def _config_json(spec: PairedRunSpec) -> str:
+    assert spec.eligibility is not None
+    config = {**asdict(spec), "eligibility": spec.eligibility.model_dump(mode="json")}
+    return json.dumps(config, default=str)
 
 
 def _install(monkeypatch: pytest.MonkeyPatch, fake: FakePi) -> None:
@@ -511,15 +527,13 @@ def test_pi_runtime_error_with_zero_exit_refuses_before_evidence(
     condition: str,
 ) -> None:
     """The paired driver must honor the capture status even when Pi exits zero."""
-    from skill_harness.subject.pi.runner import EpochExecutionError
-
     fake = _fake_for(tmp_path, skills, failed_condition=condition)
     _install(monkeypatch, fake)
 
-    with pytest.raises(EpochExecutionError, match=rf"{condition} epoch 0.*error"):
+    with pytest.raises(NoEligiblePairsError, match=rf"{condition} stop_reason_not_accepted"):
         run_paired_evaluation(_spec(tmp_path, skills), conn)
 
-    assert len(fake.epoch_launches) == (1 if condition == "full" else 2)
+    assert len(fake.epoch_launches) == 2
     assert conn.execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 0
     assert conn.execute("SELECT COUNT(*) FROM oracle_verdicts").fetchone()[0] == 0
     assert conn.execute("SELECT COUNT(*) FROM samples").fetchone()[0] == 0
@@ -535,17 +549,15 @@ def test_pi_earlier_stop_does_not_admit_terminal_failure(
     condition: str,
     terminal_failure: str,
 ) -> None:
-    from skill_harness.subject.pi.runner import EpochExecutionError
-
     fake = _fake_for(
         tmp_path, skills, failed_condition=condition, terminal_failure=terminal_failure
     )
     _install(monkeypatch, fake)
 
-    with pytest.raises(EpochExecutionError, match=rf"{condition} epoch 0.*error"):
+    with pytest.raises(NoEligiblePairsError, match=rf"{condition} stop_reason_not_accepted"):
         run_paired_evaluation(_spec(tmp_path, skills), conn)
 
-    assert len(fake.epoch_launches) == (1 if condition == "full" else 2)
+    assert len(fake.epoch_launches) == 2
     assert conn.execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 0
     assert conn.execute("SELECT COUNT(*) FROM oracle_verdicts").fetchone()[0] == 0
     assert conn.execute("SELECT COUNT(*) FROM samples").fetchone()[0] == 0
@@ -563,12 +575,12 @@ def test_oracle_timeout_refuses_before_evidence(
     still refuse before any evidence is assembled, with a typed error rather
     than the raw ``subprocess.TimeoutExpired``.
     """
-    from skill_harness.subject.pi.launcher import PiLaunchError
+    from skill_harness.subject.pi.runner import EpochExecutionError
 
     fake = _fake_for(tmp_path, skills, oracle_timeout=True)
     _install(monkeypatch, fake)
 
-    with pytest.raises(PiLaunchError, match=r"oracle command timed out after 1s"):
+    with pytest.raises(EpochExecutionError, match=r"full epoch 0: oracle_failed"):
         run_paired_evaluation(
             _spec(
                 tmp_path,
@@ -579,8 +591,8 @@ def test_oracle_timeout_refuses_before_evidence(
             conn,
         )
 
-    assert len(fake.epoch_launches) == 1
-    assert len(fake.oracle_calls) == 1
+    assert len(fake.epoch_launches) == 2
+    assert len(fake.oracle_calls) == 2
     assert conn.execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 0
     assert conn.execute("SELECT COUNT(*) FROM samples").fetchone()[0] == 0
     assert conn.execute("SELECT COUNT(*) FROM oracle_verdicts").fetchone()[0] == 0
@@ -592,15 +604,13 @@ def test_pi_missing_agent_end_refuses_before_evidence(
     conn: sqlite3.Connection,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from skill_harness.subject.pi.runner import EpochExecutionError
-
     fake = _fake_for(tmp_path, skills, failed_condition="full", omit_agent_end=True)
     _install(monkeypatch, fake)
 
-    with pytest.raises(EpochExecutionError, match=r"full epoch 0.*error"):
+    with pytest.raises(NoEligiblePairsError, match=r"full no_termination_boundary"):
         run_paired_evaluation(_spec(tmp_path, skills), conn)
 
-    assert len(fake.epoch_launches) == 1
+    assert len(fake.epoch_launches) == 2
     assert conn.execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 0
     assert conn.execute("SELECT COUNT(*) FROM oracle_verdicts").fetchone()[0] == 0
     assert conn.execute("SELECT COUNT(*) FROM samples").fetchone()[0] == 0
@@ -703,6 +713,7 @@ def test_validate_pre_spend_launches_no_epoch(
 
     assert not fake.spent
     assert validated.checks == (
+        "eligibility_registered",
         "parser_identity",
         "runtime_version",
         "roster_full",
@@ -734,7 +745,7 @@ def test_cli_rechecks_the_runtime_at_execution(
 
     monkeypatch.setattr("skill_harness.subject.pi.launcher.subprocess.run", runtime_changes)
     config = tmp_path / "pi-config.json"
-    config.write_text(json.dumps(asdict(_spec(tmp_path, skills)), default=str), encoding="utf-8")
+    config.write_text(_config_json(_spec(tmp_path, skills)), encoding="utf-8")
     evidence_db, runtime_db = tmp_path / "cli-evidence.db", tmp_path / "cli-runtime.db"
     args = ["run", "pi-paired", str(config)]
     args += ["--evidence-db", str(evidence_db), "--runtime-db", str(runtime_db)]
@@ -792,7 +803,7 @@ def test_cli_pi_paired_capture_refusal(
     expected_version = "wrong-version" if capture == "pre-spend" else RUNTIME_VERSION
     spec = _spec(tmp_path, skills, expected_runtime_version=expected_version)
     config = tmp_path / "pi-config.json"
-    config.write_text(json.dumps(asdict(spec), default=str), encoding="utf-8")
+    config.write_text(_config_json(spec), encoding="utf-8")
     evidence_db, runtime_db = tmp_path / "cli-evidence.db", tmp_path / "cli-runtime.db"
     result = CliRunner().invoke(
         cli,
@@ -856,7 +867,7 @@ def test_cli_refusal_prints_a_remedy_command_that_runs_as_pasted(
     monkeypatch.setenv("COLUMNS", "80")
     spec = _spec(tmp_path, skills)
     config = tmp_path / "pi-config.json"
-    config.write_text(json.dumps(asdict(spec), default=str), encoding="utf-8")
+    config.write_text(_config_json(spec), encoding="utf-8")
     store_dir = tmp_path / "a store folder with spaces (x) [bold]" / ("long-name-" * 4)
     store_dir.mkdir(parents=True)
     evidence_db, runtime_db = store_dir / "evidence.db", store_dir / "runtime.db"

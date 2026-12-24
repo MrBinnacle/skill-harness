@@ -5,10 +5,14 @@
 **Generator:** `scripts/mutation_receipt.py --select 387`. **Machine-readable record:**
 `docs/assurance/exposure-refusal-mutation-receipt.json`.
 **Pinned by content, not by commit:** `src/skill_harness/subject/ingest.py` at
-`sha256:7bb377fd42dd98c99bbc32e3ef09f745dd482c7f3ccdc288a7048b0b59433dc2`.
-**Commit at generation:** `0d06b05` — informational only. A rebase
+`sha256:dfcc4e0774160680c66ca119df8a02635ad22631c912abc475dd6a5e6438d013`.
+**Commit at generation:** `fa7d841` — informational only. A rebase
 rewrites it and later commits move HEAD past it, so currency is checked against the digest
 above by `tests/test_mutation_receipt.py`. **Python:** 3.13.18.
+
+**Regenerated 2026-12-24 for #966.** Paired ingest now compares only the pairs the registered rule admits, and reads an epoch that could not be measured for contamination too (oracle identity 0.5.4). M-X2's anchor follows the reworded line.
+Both registered mutants were killed again at `fa7d841`, by the registered detectors, and every
+clean baseline passed first.
 
 **Regenerated 2026-12-23 for #966.** Paired ingest now reads the model and stop reason each sample's output reported (oracle identity 0.5.3; the earlier digest was `sha256:35fac8eb666d4e69808274bc5524069daaafac52a1d66a26f712677e84d6ae04`). The registered detectors still
 killed each named mutant against the source at `0d06b05`. Every clean baseline passed first.
