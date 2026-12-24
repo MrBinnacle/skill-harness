@@ -174,12 +174,9 @@ class TestCalibrateWithExecuteFlag:
         """With --execute and a usable ANTHROPIC_API_KEY, DB files are created
         (migrations run) past the D1 pre-flight.
 
-        The calibration write requires a matching judge row (FK constraint).
-        We verify DB files are created; the calibration itself may be rejected
-        due to FK if judge is not pre-seeded (verifying schema+migration health).
         A syntactically-present-but-invalid key is enough to clear the D1
-        pre-flight (presence-only check, mirrors m3); the write then fails on
-        the FK constraint before any real network call would matter here.
+        pre-flight (presence-only check, mirrors m3). The unregistered judge is
+        then refused before any judge call (#983).
         """
         runner = CliRunner()
         jsonl_path = tmp_path / "pairs.jsonl"
@@ -187,7 +184,6 @@ class TestCalibrateWithExecuteFlag:
         evidence_db = tmp_path / "evidence.db"
         runtime_db = tmp_path / "runtime.db"
 
-        # Run with --execute; catch_exceptions=True because FK may fail
         result = runner.invoke(
             cli,
             [
@@ -204,7 +200,7 @@ class TestCalibrateWithExecuteFlag:
             env={"ANTHROPIC_API_KEY": "sk-ant-test-dummy"},
         )
 
-        # With --execute, DB files should be created by migrations even if write fails
+        # With --execute, migrations create the DB files even though the judge is refused
         assert evidence_db.exists(), (
             f"evidence.db not created even with --execute. Output:\n{result.output}"
         )

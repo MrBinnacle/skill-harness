@@ -168,6 +168,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`calibrate --execute` refuses an unregistered judge before the first judge call (#983).**
+  It used to pay for every pair and then fail on the database write. No command registers
+  a judge yet, so this version cannot save a calibration from the command line.
 - **An audited store refuses a paired run or ingest under a metric version it has not
   registered.** `metric_versions` is append-only. After an upgrade that moved the oracle
   metric version, the first paired ingest registered the new version unaudited beside
