@@ -35,6 +35,11 @@ from pydantic import BaseModel, ConfigDict
 
 from skill_harness.oracles.calibration.cost_projection import EVALUATION_HARD_CAP_USD
 from skill_harness.semantics import Estimand
+from skill_harness.subject.paired_eligibility import (
+    EligibilityRuleError,
+    PairedEligibilityRule,
+    rule_from_mapping,
+)
 
 # ---------------------------------------------------------------------------
 # Constants (registered wording — #45 via #47: the self-certified branch must
@@ -225,6 +230,9 @@ class RatRecord(BaseModel):
     #: ``delta_min`` when absent — the minimum detectable effect the record
     #: already registered, so the completion margin inherits the same bar.
     completion_margin: float | None = None
+    #: #966: the rule that decides which launched epochs may enter the comparison,
+    #: registered before the run. None on a record that predates it.
+    eligibility: PairedEligibilityRule | None = None
 
 
 def _cents(usd: float) -> int:
@@ -448,6 +456,19 @@ def parse_rat_record(path: Path) -> RatRecord:
                 f"{path.name}: completion_margin must lie in [0, 1); got {completion_margin_value}"
             )
 
+    # #966: eligibility — which launched epochs may enter the comparison. Optional
+    # at parse time so earlier records still parse; preflight_sized_run refuses by
+    # name when it is missing.
+    eligibility_value: PairedEligibilityRule | None = None
+    eligibility_raw = fields.get("eligibility")
+    if eligibility_raw is not None:
+        if not isinstance(eligibility_raw, dict):
+            raise RatificationError(f"{path.name}: field 'eligibility' must be a nested block")
+        try:
+            eligibility_value = rule_from_mapping(eligibility_raw)
+        except EligibilityRuleError as exc:
+            raise RatificationError(f"{path.name}: field 'eligibility': {exc}") from exc
+
     return RatRecord(
         rat_id=rat_id,
         status=status,
@@ -470,6 +491,7 @@ def parse_rat_record(path: Path) -> RatRecord:
         subject_change_waiver=subject_change_waiver_value,
         outcome_type=outcome_type_value,
         completion_margin=completion_margin_value,
+        eligibility=eligibility_value,
     )
 
 

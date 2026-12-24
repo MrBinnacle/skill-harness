@@ -95,6 +95,13 @@ from skill_harness.storage.repositories.evidence.skills import (
 from skill_harness.storage.transaction import writer_transaction
 from skill_harness.subject.implementation_identity import semantic_digest
 from skill_harness.subject.inspect_adapter import SubjectLayerNotInstalledError
+from skill_harness.subject.paired_eligibility import (
+    EpochFacts,
+    PairAssessment,
+    UnmeasurableReason,
+    assess_pairs,
+    rule_from_mapping,
+)
 
 # Whole-skill sentinel clause: v0.2's unit of evaluation is the whole skill
 # (Full-vs-Null), not an extracted clause. Real clauses index from 0, so -1 is
@@ -137,7 +144,9 @@ OUTCOME_AXIS: str = "outcome"
 # 0.5.3 (#966): each sample's reported model and stop reason are parsed and
 # stored. No score, pairing or refusal changes; the identity moves because the
 # module hash pins every byte and a 0.5.2 store would refuse the drift.
-ORACLE_METRIC_VERSION: str = "0.5.3"
+# 0.5.4 (#966): a run that registered an eligibility rule compares only the pairs
+# the rule admits. A run without a rule is scored exactly as under 0.5.3.
+ORACLE_METRIC_VERSION: str = "0.5.4"
 _INVARIANT_SCORER = "invariant_oracle"
 _COMPLETION_SCORER = "completion_oracle"
 _SPLIT_SCORERS = frozenset({_INVARIANT_SCORER, _COMPLETION_SCORER})
@@ -192,6 +201,10 @@ class PiCSummary(BaseModel):
     ci_low: float
     ci_high: float
     confidence: float
+
+
+class NoEligiblePairsError(EvalLogIngestError):
+    """The registered rule leaves no pair to compare (#966). The attempts stay stored."""
 
 
 class ZeroInvocationError(EvalLogIngestError):
@@ -284,6 +297,22 @@ class ParsedSample(BaseModel):
     #: provider's report as the log relays it, not proof of which model answered.
     served_model: str | None = None
     stop_reason: str | None = None
+    #: #966: the model each response of the epoch reported, None for a response
+    #: that reported none; and the boundary the runtime recorded for the epoch
+    #: (``agent_finished`` or ``limit:<kind>``), None when it recorded none.
+    served_models: tuple[str | None, ...] = ()
+    termination: str | None = None
+
+
+class UnmeasurableEpoch(BaseModel):
+    """A launched epoch with no usable measurement (#966). It is never a failed task."""
+
+    model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
+
+    facts: EpochFacts
+    # Read from whatever transcript survived. None = not computed.
+    invoked_skill: bool | None = None
+    exposed_skill: bool | None = None
 
 
 class ParsedEvalLog(BaseModel):
@@ -296,6 +325,9 @@ class ParsedEvalLog(BaseModel):
     created: str
     status: str
     samples: tuple[ParsedSample, ...]
+    #: #966: launched epochs that could not be measured. Only a run that registered
+    #: an eligibility rule may carry any; every other write refuses them.
+    unmeasurable: tuple[UnmeasurableEpoch, ...] = ()
 
 
 class IngestResult(BaseModel):
@@ -489,7 +521,82 @@ def _output_facts(output: object) -> tuple[str | None, str | None]:
     return (str(model) if model else None, str(stop_reason) if stop_reason else None)
 
 
-def parse_eval_log(path: Path, *, skill_description: str = "") -> ParsedEvalLog:
+def _served_models(sample: object) -> tuple[str | None, ...]:
+    """The model each response of a sample reported, None where one reported none.
+
+    Every completed subject call is read, not only the last, so a call another
+    model served mid-epoch is visible. Calls made under a model role (a grader,
+    for example) and calls that failed are not subject responses.
+    """
+    calls = [
+        event
+        for event in getattr(sample, "events", None) or ()
+        if getattr(event, "event", None) == "model"
+        and not getattr(event, "role", None)
+        and not getattr(event, "error", None)
+        and not getattr(event, "pending", None)
+    ]
+    served: list[str | None] = []
+    for output in [call.output for call in calls] or [getattr(sample, "output", None)]:
+        served.append(_output_facts(output)[0])
+        fallback = getattr(output, "fallback", None)
+        if fallback is not None:
+            served.append(str(fallback.fallback_model))
+    return tuple(served)
+
+
+def _termination(sample: object) -> str | None:
+    """The boundary Inspect recorded for a sample, or None when it recorded none.
+
+    Read from the sample's own lifecycle fields, never from the stop reason. An
+    operator's stop, or a limit a custom scorer or tool raised, is not a boundary
+    of the task.
+    """
+    if getattr(sample, "error", None) or not getattr(sample, "completed_at", None):
+        return None
+    limit = getattr(sample, "limit", None)
+    if limit is None:
+        return "agent_finished"
+    kind = str(limit.type)
+    return None if kind in {"operator", "custom"} else f"limit:{kind}"
+
+
+def _unmeasurable_epoch(
+    sample: Any,
+    *,
+    condition: Literal["full", "null"],
+    skill_name: str,
+    skill_description: str,
+    failure: UnmeasurableReason,
+    detail: str,
+) -> UnmeasurableEpoch:
+    usage = _sum_usage(getattr(sample, "model_usage", None) or {})
+    messages = sample.messages or []
+    return UnmeasurableEpoch(
+        facts=EpochFacts(
+            condition=condition,
+            epoch=int(sample.epoch),
+            failure=failure,
+            detail=detail[:500],
+            termination=_termination(sample),
+            stop_reason=_output_facts(sample.output)[1],
+            served_models=_served_models(sample),
+            input_tokens=usage.input_tokens,
+            cache_read_input_tokens=usage.cache_read,
+            cache_creation_input_tokens=usage.cache_write,
+            output_tokens=usage.output_tokens,
+            usd=usage.usd,
+        ),
+        invoked_skill=detect_skill_invocation(messages, skill_name),
+        exposed_skill=(
+            detect_skill_exposure(messages, skill_description) if skill_description else None
+        ),
+    )
+
+
+def parse_eval_log(
+    path: Path, *, skill_description: str = "", keep_unmeasurable: bool = False
+) -> ParsedEvalLog:
     """Parse one Inspect ``.eval`` log into the write-relevant projection.
 
     Requires the optional ``[inspect]`` extra (lazy import, same convention as
@@ -499,6 +606,10 @@ def parse_eval_log(path: Path, *, skill_description: str = "") -> ParsedEvalLog:
         When non-empty, each sample's ``exposed_skill`` is computed by the v2
         channel-(c) detector. When empty (screen lane), ``exposed_skill`` is
         ``None`` (typed "not computed" — never ``False``).
+    :param keep_unmeasurable: return a sample that errored, or whose score is
+        missing or malformed, as an :class:`UnmeasurableEpoch` with its cost,
+        instead of raising. Only a run that registered an eligibility rule asks
+        for this (#966).
     :raises SubjectLayerNotInstalledError: optional extra not installed.
     :raises EvalLogIngestError: a sample has missing or malformed scores.
     """
@@ -511,75 +622,124 @@ def parse_eval_log(path: Path, *, skill_description: str = "") -> ParsedEvalLog:
 
     log = read_eval_log(str(path))
     samples: list[ParsedSample] = []
+    unmeasurable: list[UnmeasurableEpoch] = []
     for s in log.samples or []:
-        if not s.scores:
-            raise EvalLogIngestError(f"{path}: sample id={s.id} epoch={s.epoch} has no scores")
-        sample = f"sample id={s.id} epoch={s.epoch}"
-        inv_score_val: float | None = None
-        comp_score_val: float | None = None
-        if _SPLIT_SCORERS.intersection(s.scores):
-            if s.scores.keys() != _SPLIT_SCORERS:
-                raise EvalLogIngestError(
-                    f"{path}: {sample}: the registered split oracle requires exactly "
-                    f"{sorted(_SPLIT_SCORERS)}. Found {sorted(s.scores)}."
+        try:
+            if keep_unmeasurable and s.error:
+                raise _SampleErrored(s.error.message)
+            samples.append(_parse_sample(log, s, path, skill_description))
+        except EvalLogIngestError as exc:
+            if not keep_unmeasurable:
+                raise
+            metadata = s.metadata or {}
+            unmeasurable.append(
+                _unmeasurable_epoch(
+                    s,
+                    # A sample whose arm is unknown cannot be excluded from an arm.
+                    condition=_require_condition(metadata.get("condition"), path),
+                    skill_name=str(metadata.get("skill", "")),
+                    skill_description=skill_description,
+                    failure=(
+                        UnmeasurableReason.HARNESS_FAILURE
+                        if isinstance(exc, _SampleErrored)
+                        else UnmeasurableReason.ORACLE_FAILED
+                    ),
+                    detail=str(exc),
                 )
-            scorer_name = _INVARIANT_SCORER
-            inv_score_val = _split_score(
-                s.scores[_INVARIANT_SCORER].value, path, sample, scorer_name
             )
-            comp_score_val = _split_score(
-                s.scores[_COMPLETION_SCORER].value, path, sample, _COMPLETION_SCORER
-            )
-            score_val = inv_score_val
-        else:
-            scorer_name, score = next(iter(s.scores.items()))
-            score_val = _score_to_float(score.value, path, sample=sample)
-        metadata = s.metadata or {}
-        pin = metadata.get("harness_pin")
-        usage = _sum_usage(getattr(s, "model_usage", None) or {})
-        completion = getattr(s.output, "completion", "") or ""
-        served_model, stop_reason = _output_facts(s.output)
-        skill_name = str(metadata.get("skill", ""))
-        samples.append(
-            ParsedSample(
-                condition=_require_condition(metadata.get("condition"), path),
-                skill_name=skill_name,
-                invoked_skill=detect_skill_invocation(s.messages or [], skill_name),
-                exposed_skill=(
-                    detect_skill_exposure(s.messages or [], skill_description)
-                    if skill_description
-                    else None
-                ),
-                epoch=int(s.epoch),
-                scorer_name=scorer_name,
-                score_value=score_val,
-                score_value_invariant=inv_score_val,
-                score_value_completion=comp_score_val,
-                output_text=completion,
-                subject_model=str((pin or {}).get("model") or log.eval.model),
-                harness_pin_json=(
-                    json.dumps(pin, sort_keys=True, separators=(",", ":"))
-                    if pin is not None
-                    else None
-                ),
-                harness_pin_fingerprint=metadata.get("harness_pin_fingerprint"),
-                normalised_keys_dropped=tuple(metadata.get("normalised_keys_dropped", ())),
-                input_tokens=usage.input_tokens,
-                cache_read_input_tokens=usage.cache_read,
-                cache_creation_input_tokens=usage.cache_write,
-                output_tokens=usage.output_tokens,
-                usd=usage.usd,
-                served_model=served_model,
-                stop_reason=stop_reason,
-            )
-        )
     return ParsedEvalLog(
         task_name=log.eval.task,
         task_id=log.eval.task_id,
         created=log.eval.created,
         status=str(log.status),
         samples=tuple(samples),
+        unmeasurable=tuple(unmeasurable),
     )
+
+
+class _SampleErrored(EvalLogIngestError):
+    """Inspect recorded an error for the sample, so its score is not an outcome."""
+
+
+def _parse_sample(log: Any, s: Any, path: Path, skill_description: str) -> ParsedSample:
+    if not s.scores:
+        raise EvalLogIngestError(f"{path}: sample id={s.id} epoch={s.epoch} has no scores")
+    sample = f"sample id={s.id} epoch={s.epoch}"
+    inv_score_val: float | None = None
+    comp_score_val: float | None = None
+    if _SPLIT_SCORERS.intersection(s.scores):
+        if s.scores.keys() != _SPLIT_SCORERS:
+            raise EvalLogIngestError(
+                f"{path}: {sample}: the registered split oracle requires exactly "
+                f"{sorted(_SPLIT_SCORERS)}. Found {sorted(s.scores)}."
+            )
+        scorer_name = _INVARIANT_SCORER
+        inv_score_val = _split_score(s.scores[_INVARIANT_SCORER].value, path, sample, scorer_name)
+        comp_score_val = _split_score(
+            s.scores[_COMPLETION_SCORER].value, path, sample, _COMPLETION_SCORER
+        )
+        score_val = inv_score_val
+    else:
+        scorer_name, score = next(iter(s.scores.items()))
+        score_val = _score_to_float(score.value, path, sample=sample)
+    metadata = s.metadata or {}
+    pin = metadata.get("harness_pin")
+    usage = _sum_usage(getattr(s, "model_usage", None) or {})
+    completion = getattr(s.output, "completion", "") or ""
+    served_model, stop_reason = _output_facts(s.output)
+    skill_name = str(metadata.get("skill", ""))
+    return ParsedSample(
+        condition=_require_condition(metadata.get("condition"), path),
+        skill_name=skill_name,
+        invoked_skill=detect_skill_invocation(s.messages or [], skill_name),
+        exposed_skill=(
+            detect_skill_exposure(s.messages or [], skill_description)
+            if skill_description
+            else None
+        ),
+        epoch=int(s.epoch),
+        scorer_name=scorer_name,
+        score_value=score_val,
+        score_value_invariant=inv_score_val,
+        score_value_completion=comp_score_val,
+        output_text=completion,
+        subject_model=str((pin or {}).get("model") or log.eval.model),
+        harness_pin_json=(
+            json.dumps(pin, sort_keys=True, separators=(",", ":")) if pin is not None else None
+        ),
+        harness_pin_fingerprint=metadata.get("harness_pin_fingerprint"),
+        normalised_keys_dropped=tuple(metadata.get("normalised_keys_dropped", ())),
+        input_tokens=usage.input_tokens,
+        cache_read_input_tokens=usage.cache_read,
+        cache_creation_input_tokens=usage.cache_write,
+        output_tokens=usage.output_tokens,
+        usd=usage.usd,
+        served_model=served_model,
+        stop_reason=stop_reason,
+        served_models=_served_models(s),
+        termination=_termination(s),
+    )
+
+
+def paired_epoch_facts(full: ParsedEvalLog, null: ParsedEvalLog) -> list[EpochFacts]:
+    """What both logs observed about every epoch they carry, for the registered rule."""
+    return [
+        EpochFacts(
+            condition=s.condition,
+            epoch=s.epoch,
+            score=s.score_value,
+            termination=s.termination,
+            stop_reason=s.stop_reason,
+            served_models=s.served_models,
+            input_tokens=s.input_tokens,
+            cache_read_input_tokens=s.cache_read_input_tokens,
+            cache_creation_input_tokens=s.cache_creation_input_tokens,
+            output_tokens=s.output_tokens,
+            usd=s.usd,
+        )
+        for log in (full, null)
+        for s in log.samples
+    ] + [u.facts for log in (full, null) for u in log.unmeasurable]
 
 
 def ingest_paired_eval_logs(
@@ -597,11 +757,26 @@ def ingest_paired_eval_logs(
 
     :param runner_config: Optional runner-declared config, recorded verbatim
         under ``config_json["runner"]``. See :func:`write_paired_evidence`.
+
+    When ``runner_config`` registers an ``eligibility`` rule, every epoch of both
+    logs is settled in the attempt record first, in its own transaction, so its
+    ending and cost are stored even if the evidence write below then refuses
+    (#966). Ingesting the same logs again completes the write.
     """
     skill_description = _extract_skill_description(skill_dir)
+    registered = bool(runner_config and "eligibility" in runner_config)
+    full, null = (
+        parse_eval_log(log, skill_description=skill_description, keep_unmeasurable=registered)
+        for log in (full_log, null_log)
+    )
+    if registered:
+        from skill_harness.subject.paired_attempts import settle_inspect_study
+
+        assert runner_config is not None
+        full, null = settle_inspect_study(conn, full=full, null=null, runner_config=runner_config)
     return write_paired_evidence(
-        full=parse_eval_log(full_log, skill_description=skill_description),
-        null=parse_eval_log(null_log, skill_description=skill_description),
+        full=full,
+        null=null,
         skill_dir=skill_dir,
         conn=conn,
         runner_config=runner_config,
@@ -652,6 +827,15 @@ def write_paired_evidence(
     because the runner writes it down. An ingest without the block keeps
     working and simply carries no ``runner`` key.
 
+    Eligibility (#966): when ``runner_config["eligibility"]`` holds a registered
+    rule, only pairs whose two epochs are both eligible are compared. Every parsed
+    epoch still gets its sample row, marked ``admitted`` or ``refused``, and the
+    per-arm counts and excluded pairs are recorded under
+    ``config_json["eligibility"]``. Without a rule nothing is excluded and
+    ``admission`` stays NULL, which is how every earlier run was written.
+
+    :raises NoEligiblePairsError: the registered rule leaves no pair to compare.
+    :raises EligibilityRuleError: ``runner_config["eligibility"]`` is not a valid rule.
     :raises EvalLogNotSuccessError: either log's status is not ``success``.
     :raises PairedLogMismatchError: the logs are not a valid Full/Null pair.
     :raises UnexposedFullEpochError: a Full-arm epoch has exposure not detected.
@@ -661,9 +845,19 @@ def write_paired_evidence(
     :raises FileNotFoundError: ``skill_dir`` has no SKILL.md.
     """
     _validate_pair(full, null)
+    assessment = _assess_eligibility(full, null, runner_config)
+    # Every guard above and the harness pin below read all parsed epochs. The
+    # estimate and its stratifiers read `full_used` and `null_used`.
+    full_used, null_used = full, null
+    if assessment is not None:
+        eligible = assessment.eligible_epochs
+        full_used, null_used = (
+            log.model_copy(update={"samples": tuple(s for s in log.samples if s.epoch in eligible)})
+            for log in (full, null)
+        )
 
-    pi_c = _pi_c_summary(full.samples)
-    exposure = _exposure_summary(full.samples)
+    pi_c = _pi_c_summary(full_used.samples)
+    exposure = _exposure_summary(full_used.samples)
 
     skill_source = skill_dir / "SKILL.md"
     if not skill_source.is_file():
@@ -828,13 +1022,15 @@ def write_paired_evidence(
                             "epochs": exposure.trials,
                             "detector": EXPOSURE_DETECTOR_VERSION,
                         },
-                        "paired_cells": _paired_cell_counts(full, null),
+                        "paired_cells": _paired_cell_counts(full_used, null_used),
                         # #424: when the split oracle is used (outcome_type
                         # invariant), the ingest also records paired_cells on
                         # the completion lattice and silent-violation counts
                         # per arm.  The presence of these blocks signals the
                         # decision layer to use the split-oracle path.
-                        **(_split_oracle_config(full, null)),
+                        **(_split_oracle_config(full_used, null_used)),
+                        # #966: absent when the run registered no rule.
+                        **({"eligibility": assessment.block()} if assessment else {}),
                         "normalised_keys_dropped": list(full.samples[0].normalised_keys_dropped),
                         # Omitted entirely when absent rather than written as
                         # null: a present-but-null key reads as "this run
@@ -876,19 +1072,27 @@ def write_paired_evidence(
                         usd=parsed.usd,
                         harness_pin_json=parsed.harness_pin_json,
                         harness_pin_fingerprint=parsed.harness_pin_fingerprint,
-                        # #966: facts only. This lane applies no admission rule,
-                        # so `admission` stays NULL and scoring is unchanged.
+                        # #966: `admission` is NULL when the run registered no
+                        # eligibility rule. Under a rule an epoch is refused when
+                        # its pair is, because only whole pairs reach a verdict.
                         requested_model=parsed.subject_model,
                         served_model=parsed.served_model,
                         stop_reason=parsed.stop_reason,
+                        admission=(
+                            None
+                            if assessment is None
+                            else "admitted"
+                            if parsed.epoch in assessment.eligible_epochs
+                            else "refused"
+                        ),
                     ),
                 )
                 sample_ids.append(sample_id)
                 by_epoch.setdefault(parsed.epoch, {})[parsed.condition] = sample_id
 
-        full_by_epoch = {s.epoch: s for s in full.samples}
-        null_by_epoch = {s.epoch: s for s in null.samples}
-        for epoch in sorted(by_epoch):
+        full_by_epoch = {s.epoch: s for s in full_used.samples}
+        null_by_epoch = {s.epoch: s for s in null_used.samples}
+        for epoch in sorted(full_by_epoch):
             verdict_id = str(uuid.uuid4())
             # #75/#81: every new mint goes through the guarded entrypoint.
             pin = _article_fingerprint_for_pair(full_by_epoch[epoch], null_by_epoch[epoch])
@@ -937,40 +1141,67 @@ def write_paired_evidence(
 # ---------------------------------------------------------------------------
 
 
+def _assess_eligibility(
+    full: ParsedEvalLog, null: ParsedEvalLog, runner_config: Mapping[str, Any] | None
+) -> PairAssessment | None:
+    """Apply the rule the run registered, or None when it registered none."""
+    if runner_config is None or "eligibility" not in runner_config:
+        dropped = sorted(u.facts.epoch for log in (full, null) for u in log.unmeasurable)
+        if dropped:
+            raise PairedLogMismatchError(
+                f"epoch(s) {dropped} could not be measured and the run registered no "
+                f"eligibility rule, so nothing says how to treat them (#966)"
+            )
+        return None
+    assessment = assess_pairs(
+        paired_epoch_facts(full, null), rule_from_mapping(runner_config["eligibility"])
+    )
+    if not assessment.eligible_epochs:
+        reasons = "; ".join(
+            f"epoch {pair['epoch']}: full {pair['full'] or 'eligible'}, "
+            f"null {pair['null'] or 'eligible'}"
+            for pair in assessment.block()["excluded_pairs"]
+        )
+        raise NoEligiblePairsError(f"the registered rule leaves no pair to compare: {reasons}")
+    return assessment
+
+
 def _validate_pair(full: ParsedEvalLog, null: ParsedEvalLog) -> None:
     for role, log in (("full", full), ("null", null)):
         if log.status != "success":
             raise EvalLogNotSuccessError(
                 f"{role} log {log.task_name!r} has status {log.status!r}, not success"
             )
-        if not log.samples:
+        if not log.samples and not log.unmeasurable:
             raise PairedLogMismatchError(f"{role} log {log.task_name!r} has no samples")
         wrong = [s.condition for s in log.samples if s.condition != role]
         if wrong:
             raise PairedLogMismatchError(
                 f"{role} log {log.task_name!r} carries samples with condition(s) {wrong}"
             )
-        epochs = [s.epoch for s in log.samples]
+        epochs = [s.epoch for s in log.samples] + [u.facts.epoch for u in log.unmeasurable]
         if len(epochs) != len(set(epochs)):
             raise PairedLogMismatchError(f"{role} log {log.task_name!r} has duplicate epochs")
 
     skills = {s.skill_name for s in full.samples} | {s.skill_name for s in null.samples}
-    if len(skills) != 1:
+    if len(skills) > 1:
         raise PairedLogMismatchError(f"logs disagree on the skill under test: {sorted(skills)}")
 
-    full_epochs = {s.epoch for s in full.samples}
-    null_epochs = {s.epoch for s in null.samples}
+    full_epochs, null_epochs = (
+        {s.epoch for s in log.samples} | {u.facts.epoch for u in log.unmeasurable}
+        for log in (full, null)
+    )
     if full_epochs != null_epochs:
         raise PairedLogMismatchError(
             f"unpaired epochs: full={sorted(full_epochs)} null={sorted(null_epochs)}"
         )
 
     scorers = {s.scorer_name for s in full.samples} | {s.scorer_name for s in null.samples}
-    if len(scorers) != 1:
+    if len(scorers) > 1:
         raise PairedLogMismatchError(f"logs disagree on the scorer: {sorted(scorers)}")
     # #944: the Pi lane builds samples without parse_eval_log, so the #936 rule
     # must also hold here, where both lanes write.
-    if scorers <= _SPLIT_SCORERS:
+    if scorers and scorers <= _SPLIT_SCORERS:
         incomplete = sorted(
             (s.condition, s.epoch)
             for s in (*full.samples, *null.samples)
@@ -997,8 +1228,15 @@ def _validate_pair(full: ParsedEvalLog, null: ParsedEvalLog) -> None:
     # #384 refusal predicate (b): Null-arm epoch with exposure or invocation detected.
     # Widened from the #46 invocation-only check to include channel-(c) exposure.
     # None (not computed) is not contamination; only a measured True is.
-    null_contaminated_invoked = sorted(s.epoch for s in null.samples if s.invoked_skill)
-    null_contaminated_exposed = sorted(s.epoch for s in null.samples if s.exposed_skill is True)
+    # An epoch that could not be measured (#966) is still read for contamination.
+    null_contaminated_invoked = sorted(
+        [s.epoch for s in null.samples if s.invoked_skill]
+        + [u.facts.epoch for u in null.unmeasurable if u.invoked_skill]
+    )
+    null_contaminated_exposed = sorted(
+        [s.epoch for s in null.samples if s.exposed_skill is True]
+        + [u.facts.epoch for u in null.unmeasurable if u.exposed_skill is True]
+    )
     if null_contaminated_invoked or null_contaminated_exposed:
         channels = []
         if null_contaminated_exposed:

@@ -32,9 +32,10 @@ skill-harness skill audit path/to/your/SKILL.md
 The audit checks a skill file without a model call or API key. The first token count needs its
 public tokenizer vocabulary. **Start here, not with a paid run.**
 
-The published package is v0.4.0. The fixes in [#970](https://github.com/MrBinnacle/skill-harness/pull/970)
-are on development main, not PyPI: a completely offline first run with no tokenizer cache can
-fail in v0.4.0. See [how to use it](#5-how-do-i-use-it) for the differences.
+Coming from 0.4.0? Three things need a change from you: `skill init`, audited evidence stores and
+paired run configs. The
+[upgrade guide](https://github.com/MrBinnacle/skill-harness/blob/main/docs/upgrading-to-0.5.0.md)
+gives the commands.
 
 One line carries the design:
 
@@ -199,9 +200,9 @@ path justifies it. The install and audit commands are at the top of this page.
 ### Audit a skill without a model call
 
 The audit needs no API key. Its first token count downloads the public `cl100k_base` vocabulary
-(about 1.7 MB) and caches it. The published v0.4.0 can fail with a traceback if the cache is empty
-and network access fails. On development main, #970 fixes this: the audit reports cost as
-`UNMEASURED` rather than inventing a count.
+(about 1.7 MB) and caches it. If the cache is empty and the network is unreachable, the audit
+reports cost as `UNMEASURED` rather than inventing a count. Version 0.4.0 stops with a traceback
+there instead.
 
 The audit checks structure against [Anthropic's authoring spec](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices)
 and separates three token estimates:
@@ -255,7 +256,8 @@ model call. Spending is a per-subcommand property.
 | `run evaluate-skill` | aggregates stored evidence, makes no model call | `--dry-run` reports what it would aggregate, then stops |
 | `run evaluate-paired` | read-only: no writes and no API calls | nothing; it declares neither flag |
 | `run process-read` | read-only: counts named process assertions over stored `.eval` logs, by assigned arm | nothing; it declares neither flag and conditions no verdict |
-| `run pi-paired` | dry-run: the pre-spend gate only, no epoch | `--execute` runs the Full and Null epochs and writes the pair; no enforced spend cap or ledger |
+| `run pi-paired` | dry-run: the pre-spend gate only, no epoch | `--execute` runs the Full and Null epochs and writes the pair; `--recover` launches nothing and finishes the record of a run that stopped part-way; no enforced spend cap or ledger |
+| `run paired-attempts` | read-only: lists every launched paired epoch, how it ended and what it cost | nothing; it declares neither flag |
 
 `run ablation` and `run pi-paired` are the `run` subcommands that spend, each only with
 `--execute`. `skill init` calls a model only with `--call-model`, whether or not
@@ -339,12 +341,10 @@ pre-registered trigger. Each retirement is made against its stated criterion.
 - [Reading guide](https://github.com/MrBinnacle/skill-harness/blob/main/docs/reading-guide.md): the
   case studies, the receipts index and `docs/PRD.md`.
 
-Status: v0.4.0 is the latest published release, on
-[PyPI](https://pypi.org/project/skill-harness/). The published package and the current development
-tree are distinct states. Development main includes the #970 first-use fixes that are not in
-0.4.0. The approved next version is 0.5.0, not yet released; see
-[release readiness](https://github.com/MrBinnacle/skill-harness/issues/953). Not every older
-screen record is in the evidence store yet.
+Status: v0.4.0. The [changelog](https://github.com/MrBinnacle/skill-harness/blob/main/CHANGELOG.md)
+lists what changed in each release, and
+[release readiness](https://github.com/MrBinnacle/skill-harness/issues/953) tracks the next one.
+Not every older screen record is in the evidence store yet.
 
 MIT licensed. Issues and PRs welcome:
 [CONTRIBUTING.md](https://github.com/MrBinnacle/skill-harness/blob/main/CONTRIBUTING.md).

@@ -7,9 +7,13 @@
 **Pinned by content, not by commit:** `src/skill_harness/subject/pi/launcher.py`
 at `sha256:d334d5920b48230d692f69417e7482c783a39714ee7991e713c38e8eaaf27794` and
 `src/skill_harness/subject/pi/parser.py` at
-`sha256:099e76cbde3496ac60043e097e1cdb90e53b8f37baf86b813d5967c28a4bd389`.
-**Commit at generation:** `0bec83c` — informational only; currency is checked
+`sha256:efebd515b2d48daaa7897f6e9a74af3cdda33b3b2d94c06b843baa3b884c61a5`.
+**Commit at generation:** `fa7d841` — informational only; currency is checked
 against the digests above by `tests/test_mutation_receipt.py`.
+
+**Regenerated 2026-12-24 for #966.** The parser now reads the model each response reported and salvages the cost of an epoch it cannot parse.
+All three registered mutants were killed again at `fa7d841`, by the registered detectors, and every
+clean baseline passed first.
 
 **Regenerated 2026-12-20 for #952 after rebase.** `run_oracle_command` now maps `subprocess.TimeoutExpired` to `PiLaunchError`, so an oracle timeout is a typed apparatus refusal before any evidence is assembled. All three registered refusal mutants were re-run against the combined tree (MRB-351 plus #952) and still fail their named tests. The timeout refusal is covered by the FakePi driver test, not by a registered mutant.
 

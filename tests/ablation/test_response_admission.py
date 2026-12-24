@@ -372,7 +372,7 @@ _LEGACY_ROW = (
 def test_rows_written_before_the_migration_stay_unknown(tmp_path: Any) -> None:
     migrations = discover(EVIDENCE_MIGRATIONS_DIR)
     before = [m for m in migrations if m.version < _ADMISSION_VERSION]
-    assert len(before) == len(migrations) - 1
+    assert _ADMISSION_VERSION in {m.version for m in migrations}
     conn = open_db(tmp_path / "evidence.db")
     try:
         apply_pending(conn, before)

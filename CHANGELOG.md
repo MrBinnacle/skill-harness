@@ -44,7 +44,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   matches the current SKILL.md, so a stale audit grants nothing. Without
   `--persist` the command writes no file, and `--out` alone is a usage error.
 
+- **`run pi-paired --recover` and `run paired-attempts` (#966).** `--recover` launches
+  nothing: it closes the epochs a stopped run left open, with the cost their session file
+  still shows, and writes the evidence if every planned epoch had been launched.
+  `run paired-attempts` lists every launched epoch, how it ended and what it cost,
+  including epochs that never became evidence. Runs ingested before this release are not
+  listed.
+
 ### Changed
+
+- **Breaking: a paired run registers which epochs count before it launches (#966).** A
+  sized run's record needs an `eligibility` block and a `run pi-paired` config needs an
+  `eligibility` object; without one the run is refused before it spends. The rule names
+  the comparison, the served model and the accepted stop reasons. The default comparison
+  is `fixed-model`, which allows no fallback; `routing-policy` is a different comparison
+  that names the fallbacks it allows. An epoch enters only when it has a valid task
+  outcome and its model was reported and is the registered one. A model that was not
+  reported never counts as a match. An epoch cut off at the token limit counts when the
+  rule accepts that stop, because running out of budget can be an effect of the skill.
+  A pair enters only when both epochs do; an excluded pair is reported and never replaced.
+- **Every launched paired epoch is recorded, whether or not it becomes evidence (#966).**
+  Migration 1500 adds append-only `paired_attempts` and `paired_attempt_settlements`. The
+  Pi lane commits the launch row before the epoch starts and the ending, cost and facts
+  after it, so a failed parse, a failed ingest or a crash no longer loses the epoch. A
+  failed epoch no longer stops the run, except that a first pair in which neither epoch
+  could be measured does. Stored rows and frozen logs are not touched.
+- **`run evaluate-paired` shows what was left out, and refuses when it could matter
+  (#966).** It prints launched and compared pairs, and exclusions per arm with reasons.
+  When some assignment of the excluded pairs' outcomes would change the decision, it
+  exits 2 with `EXCLUSIONS_COULD_DECIDE` instead of printing one.
+- The oracle metric identity moves to 0.5.4, because the module hash pins every byte of
+  `subject/ingest.py`. A store audited at an earlier version needs
+  `skill-harness audit-metric` once before its next paired ingest.
 
 - **Breaking: `skill init` makes its model call only with `--call-model`.** Clause
   extraction is a paid model call (one request, with one retry on a malformed reply), and
@@ -133,11 +164,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   was stored like a finished one and the dated snapshot that answered was lost. New
   ingests store the requested model, the model the sample's output reported and its
   stop reason on the `samples` row, unchanged; a value the log did not carry is
-  NULL. This lane applies no admission rule, so `admission` stays NULL and no
-  verdict changes. Stored rows and frozen logs are not touched. Pi-lane rows record
-  the requested model only. The oracle metric identity moves to 0.5.3 because the module
-  hash pins every byte of `subject/ingest.py`; a store audited at 0.5.2 needs
-  `skill-harness audit-metric` once before its next paired ingest.
+  NULL. Stored rows and frozen logs are not touched. Which of these epochs may enter a
+  comparison is the registered rule under Changed.
 
 - **A crash can no longer turn a refused subject response into an accepted sample
   (#966).** The refusal of a response with another served model or an unusable stop

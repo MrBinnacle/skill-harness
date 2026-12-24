@@ -4,10 +4,14 @@
 **Generator:** `scripts/mutation_receipt.py --select 438`. **Machine-readable record:**
 `docs/assurance/hazard-entry-segmentation-mutation-receipt.json`.
 **Pinned by content, not by commit:** `src/skill_harness/subject/paired_launch.py` at
-`sha256:e9b918823d28cd2ced3a1cf13240e9b9a7ff92c1229175b8202e33e5cc7f4da4`.
-**Commit at generation:** `72b7ee6` - informational only. A rebase rewrites it and later commits
+`sha256:8538f6a799892d55ec3f8ca0efce6c9187e8730daff750475d7a1dab2c20db2c`.
+**Commit at generation:** `fa7d841` - informational only. A rebase rewrites it and later commits
 move HEAD past it, so currency is checked against the digest above by
 `tests/test_mutation_receipt.py`. **Python:** 3.13.18.
+
+**Regenerated 2026-12-24 for #966.** Preflight gained a check: a record with no registered eligibility rule is refused before spend.
+All three registered mutants were killed again at `fa7d841`, by the registered detectors, and every
+clean baseline passed first.
 
 **Regenerated 2026-12-23.** Preflight gained a check: an audited store that has not registered this build's metric version is refused before spend. The registered detectors still
 killed each named mutant against the source at `14e4b7f`. Every clean baseline passed first.

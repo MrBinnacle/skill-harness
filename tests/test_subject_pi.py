@@ -263,6 +263,7 @@ def make_epoch_dir(
     with_shutdown: bool = True,
     with_requests: bool = True,
     request_payload: dict[str, object] | None = None,
+    served_models: tuple[str, ...] = (MODEL, MODEL),
 ) -> Path:
     capture = root / name
     (capture / "requests").mkdir(parents=True)
@@ -323,6 +324,14 @@ def make_epoch_dir(
         )
     events = [
         {"t": "2026-09-09T20:07:25Z", "name": "before_agent_start", "data": {}},
+        *(
+            {
+                "t": "2026-09-09T20:07:26Z",
+                "name": "response_model",
+                "data": {"request": request, "model": model},
+            }
+            for request, model in enumerate(served_models, 1)
+        ),
         {"t": "2026-09-09T20:07:28Z", "name": "agent_end", "data": {}},
     ]
     if slash:

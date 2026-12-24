@@ -5,15 +5,19 @@
 `docs/assurance/split-oracle-executability-mutation-receipt.json`.
 **Pinned by content, not by commit:**
 `src/skill_harness/subject/ingest.py` at
-`sha256:7bb377fd42dd98c99bbc32e3ef09f745dd482c7f3ccdc288a7048b0b59433dc2`,
+`sha256:dfcc4e0774160680c66ca119df8a02635ad22631c912abc475dd6a5e6438d013`,
 `src/skill_harness/subject/inspect_adapter.py` at
 `sha256:4d0ab4000c14b15d521cc089feb58a955e37b4f16e87105ad4b2fff8bd0722da`, and
 `src/skill_harness/subject/paired_launch.py` at
-`sha256:e9b918823d28cd2ced3a1cf13240e9b9a7ff92c1229175b8202e33e5cc7f4da4`, and
+`sha256:8538f6a799892d55ec3f8ca0efce6c9187e8730daff750475d7a1dab2c20db2c`, and
 `src/skill_harness/subject/pi/runner.py` at
-`sha256:ad4a9cc0b005e3800cc0785784f8382dd016ad410670faae7a778610d4294e8f`.
-**Commit at generation:** `72b7ee6` - informational only. Currency is checked against the
+`sha256:16e608202704e2e55d6db429f8f44ca671d728f6ef30cfbd74ee1af6dff5ff87`.
+**Commit at generation:** `fa7d841` - informational only. Currency is checked against the
 digests above by `tests/test_mutation_receipt.py`. **Python:** 3.13.18.
+
+**Regenerated 2026-12-24 for #966.** Ingest, preflight and the Pi driver gained the registered eligibility rule. M-S1's anchor follows the reworded line.
+All ten registered mutants were killed again at `fa7d841`, by the registered detectors, and every
+clean baseline passed first.
 
 **Regenerated 2026-12-23, second time.** The Pi driver and preflight each gained a check: an audited store that has not registered this build's metric version is refused before spend.
 The `paired_launch.py` and `pi/runner.py` digests moved; `ingest.py` did not. All ten mutants were

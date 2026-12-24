@@ -31,7 +31,7 @@ The paired runs use a frontier model as the subject; you supply either an `ANTHR
 
 ## Can I run it for free, or in CI?
 
-Yes. `skill-harness skill audit path/to/SKILL.md` needs no API key or model call. The first token count needs the public tokenizer vocabulary; published v0.4.0 can fail if it cannot download it and has no cache (fixed on development main by #970). `--strict` exits non-zero on warnings. `skill init` calls a model in both modes; ablation and Pi paired execution spend with `--execute`. Pi paired execution has no enforced cap or ledger, and other accounting limitations remain. See the [operating envelope](../README.md#5-how-do-i-use-it).
+Yes. `skill-harness skill audit path/to/SKILL.md` needs no API key or model call. The first token count needs the public tokenizer vocabulary; without it the audit reports cost as `UNMEASURED` (version 0.4.0 stops with a traceback instead). `--strict` exits non-zero on warnings. `skill init` calls a model only with `--call-model`; ablation and Pi paired execution spend only with `--execute`. Pi paired execution has no enforced cap or ledger, and other accounting limitations remain. See the [operating envelope](../README.md#5-how-do-i-use-it).
 
 ## How is this different from other skill evals?
 

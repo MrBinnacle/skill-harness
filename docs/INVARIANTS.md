@@ -57,8 +57,12 @@ The other `run` subcommands do neither, so no `--execute` gate applies to them a
 exists: `run evaluate-skill` opens the evidence database read-only through
 `open_evidence_readonly` and aggregates stored verdicts, with an inverted `--dry-run`
 opt-out; `run evaluate-paired` declares neither flag and makes no writes and no API calls;
+`run paired-attempts` lists the launched paired epochs a store holds, declares neither flag, and
+makes no writes and no API calls;
 `run process-read` reads stored `.eval` logs and an assertion file, declares neither flag, and
 makes no writes and no API calls.
+`run pi-paired --recover` writes to the evidence store without `--execute`: the flag is itself
+the opt-in, it launches no epoch, and it is refused together with `--execute`.
 `skill init` is gated by two flags, because its model call and its write are separate acts.
 Clause extraction is a paid model call (one request, repeated once if the reply's `clauses`
 field comes back malformed), and it is made only with `--call-model`; `--execute`

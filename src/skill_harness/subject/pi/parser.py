@@ -70,9 +70,10 @@ __all__ = [
     "build_parsed_log",
     "parse_epoch",
     "parser_identity",
+    "salvage_epoch",
 ]
 
-PI_PARSER_VERSION: str = "0.3.0"
+PI_PARSER_VERSION: str = "0.4.0"
 
 #: Declared exposure observation surface (construct = the registered
 #: v2-description-channel; this string names the Pi realization of it).
@@ -593,6 +594,112 @@ def _attest_roster(
 # ---------------------------------------------------------------------------
 
 
+def _usage(assistant: list[dict[str, Any]]) -> dict[str, Any]:
+    """Tokens and reported cost over an epoch's assistant messages.
+
+    ``usd`` is None when no message reported a cost.
+    """
+    totals = {"input": 0, "cacheRead": 0, "cacheWrite": 0, "output": 0}
+    costs: list[float] = []
+    for message in assistant:
+        usage = message.get("usage") or {}
+        for name in totals:
+            totals[name] += int(usage.get(name) or 0)
+        cost = (usage.get("cost") or {}).get("total")
+        if isinstance(cost, int | float):
+            costs.append(float(cost))
+    return {
+        "input_tokens": totals["input"],
+        "cache_read_input_tokens": totals["cacheRead"],
+        "cache_creation_input_tokens": totals["cacheWrite"],
+        "output_tokens": totals["output"],
+        "usd": sum(costs) if costs else None,
+    }
+
+
+def _served_models(
+    events: list[dict[str, Any]], assistant: list[dict[str, Any]], requests: int
+) -> tuple[str | None, ...]:
+    """The model each response reported, None for each response that reported none.
+
+    ``response_model`` events carry the provider's own word for each request, and
+    Pi's ``responseModel`` is added when a message carries it. A request that
+    failed owes no report. With one assistant message per request the two are
+    matched in order; otherwise every request without a report counts as silent,
+    because a failed one cannot be told from a silent one.
+    """
+    reports = [
+        (data.get("request"), data["model"])
+        for data in ((e.get("data") or {}) for e in events if e.get("name") == "response_model")
+        if data.get("model")
+    ]
+    reported = {request for request, _ in reports}
+    completed = {
+        number: message
+        for number, message in enumerate(assistant, 1)
+        if message.get("stopReason") not in {"error", "aborted"}
+    }
+    if requests == len(assistant):
+        silent = len(completed.keys() - reported)
+    else:
+        silent = max(requests, len(completed)) - len(reported)
+    return (
+        *(model for _, model in reports),
+        *(m["responseModel"] for m in completed.values() if m.get("responseModel")),
+        *([None] * max(0, silent)),
+    )
+
+
+def salvage_epoch(artifact_dir: Path, session_dir: Path) -> dict[str, Any]:
+    """Whatever cost and response facts survive of an epoch that did not parse.
+
+    Never raises on damaged artifacts: a line that cannot be read is skipped, and
+    a session with no readable assistant message returns nothing, so its cost stays
+    unknown instead of zero. Used only for the attempt record.
+    """
+
+    def records(path: Path) -> list[dict[str, Any]]:
+        try:
+            lines = path.read_text(encoding="utf-8", errors="replace").split("\n")
+        except OSError:
+            return []
+        found = []
+        for line in lines:
+            try:
+                value = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(value, dict):
+                found.append(value)
+        return found
+
+    sessions = sorted(session_dir.glob("*.jsonl"))
+    try:
+        start = json.loads((artifact_dir / "session_start.json").read_text(encoding="utf-8"))
+        sessions = [Path(start["sessionFile"])]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    assistant = []
+    for message in (r.get("message") for path in sessions for r in records(path)):
+        if isinstance(message, dict) and message.get("role") == "assistant":
+            try:
+                _usage([message])
+                assistant.append(message)
+            except (AttributeError, TypeError, ValueError):
+                assistant.append({**message, "usage": None})
+    if not assistant:
+        return {}
+    return {
+        **_usage(assistant),
+        "stop_reason": assistant[-1].get("stopReason"),
+        "served_models": _served_models(
+            records(artifact_dir / "events.jsonl"),
+            assistant,
+            len(list((artifact_dir / "requests").glob("request-*.json"))),
+        ),
+    }
+
+
 def parse_epoch(spec: EpochSpec) -> tuple[ParsedSample, ParseReport]:
     """Parse one epoch's artifacts into a ParsedSample (+ audit report).
 
@@ -669,31 +776,15 @@ def parse_epoch(spec: EpochSpec) -> tuple[ParsedSample, ParseReport]:
     )
 
     # --- usage + output ------------------------------------------------------
-    input_tokens = 0
-    output_tokens = 0
-    cache_read = 0
-    cache_write = 0
-    usd = 0.0
-    have_usd = False
-    for message in assistant:
-        usage = message.get("usage") or {}
-        input_tokens += int(usage.get("input") or 0)
-        output_tokens += int(usage.get("output") or 0)
-        cache_read += int(usage.get("cacheRead") or 0)
-        cache_write += int(usage.get("cacheWrite") or 0)
-        cost = usage.get("cost") or {}
-        if isinstance(cost.get("total"), int | float):
-            usd += float(cost["total"])
-            have_usd = True
-
     final_text = ""
-    if status == "success":
+    if agent_ended:
         final_text = "".join(
             block.get("text", "")
             for block in (terminal.get("content") or ())
             if isinstance(block, dict) and block.get("type") == "text"
         )
 
+    served = _served_models(events, assistant, len(payloads))
     subject_model = subjects[0] if subjects else f"{spec.expected_provider}/{spec.expected_model}"
 
     sample = ParsedSample(
@@ -708,11 +799,13 @@ def parse_epoch(spec: EpochSpec) -> tuple[ParsedSample, ParseReport]:
         subject_model=subject_model,
         harness_pin_json=spec.pin.canonical_json(),
         harness_pin_fingerprint=spec.pin.fingerprint(),
-        input_tokens=input_tokens,
-        cache_read_input_tokens=cache_read,
-        cache_creation_input_tokens=cache_write,
-        output_tokens=output_tokens,
-        usd=usd if have_usd else None,
+        **_usage(assistant),
+        served_model=served[-1] if served else None,
+        stop_reason=terminal.get("stopReason"),
+        served_models=served,
+        # Pi's own lifecycle event, not the stop reason. A capture with no
+        # session_shutdown was refused above.
+        termination="agent_finished" if agent_ended else None,
     )
     report = ParseReport(
         session_id=session_id,

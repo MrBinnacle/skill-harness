@@ -36,6 +36,8 @@ that forced the redesign: [findings/v0.2-reaim-gate.md](findings/v0.2-reaim-gate
 evidence admissibility rules, CLI surface) and [PLAN.md](PLAN.md) (build tracks; internal register),
 plus [../CONTRIBUTING.md](../CONTRIBUTING.md).
 
+**"I am upgrading from 0.4.0."** → [upgrading-to-0.5.0.md](upgrading-to-0.5.0.md)
+
 **"I want to reproduce a result."** → [../examples/](../examples/) — step-by-step, with the
 paid steps marked.
 
