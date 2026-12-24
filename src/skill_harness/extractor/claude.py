@@ -337,7 +337,8 @@ def _call_once(
 
     :raises ExtractorClaudeError: On API error, a response from another model, missing
         tool block, a stop reason other than ``tool_use``, wrong input type, or 'clauses'
-        field of unexpected type.  The last error is the transient anomaly that the retry path handles.
+        field of unexpected type.  The last error is the transient anomaly that the retry
+        path handles.
     """
     try:
         response = client.messages.create(
