@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-24
+
+This section records the user-visible changes since v0.4.0. The
+[upgrade guide](docs/upgrading-to-0.5.0.md) lists what to do before you upgrade. It matters if
+you keep an `evidence.db`, call `skill init` from a script, or run paired comparisons.
+
+`run pi-paired --execute` still has no spend cap and no ledger (#950). `run ablation` can still
+record too little spend after a crash or a budget stop (#917, #918).
+
 ### Removed
 
 - Removed `subject.validate_oracle.validate_discrimination_cases`. It returned agreement
@@ -202,6 +211,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   migration keep all four columns NULL: they are not backfilled, rescored or
   invalidated.
 
+- **The same evidence now always gives the same verdict (#896).** `run evaluate-skill`
+  passed clauses to its bootstrap in an unordered set, so clauses with unequal sample counts
+  could draw differently from one process to the next, and a borderline clause could move
+  between `PASSED` and `UNMEASURED`. The order is now fixed. Evaluating old evidence again
+  can therefore change a borderline result once. Stored findings are not rewritten.
+- **A failed model call ends an ablation run (#949).** The run used to stay `running`. It now
+  ends `failed`, and the error says that the cost of the failed attempts is unknown. A
+  `failed` run cannot be resumed, and no command retires it yet (#910). Each recorded call's
+  cost is also written to the ledger and the run's budget in one step.
+- **A Pi run that reports failure is refused, even when Pi exits 0 (#889, #769).** An epoch
+  counted as finished if any earlier message had stopped normally. The last message now
+  decides, and an unreadable capture ends with exit 4 instead of a traceback.
 - **Three more JSONL readers split records on LF only** (#960). The corpus
   census loader, the coverage report's clause reader and the vacuity
   adjudication loader split file text with `str.splitlines()`, which also
@@ -1427,7 +1448,8 @@ Initial scaffold. Pre-alpha — schema realized and trigger-enforced, CLI surfac
 ### Security
 - `anthropic` pin tightened from `>=0.39` to `>=0.87` to enforce post-patch for GHSA-q5f5-3gjm-7mfm and GHSA-w828-4qhx-vxx3 (Memory Tool CVEs, 2026-03-31)
 
-[Unreleased]: https://github.com/MrBinnacle/skill-harness/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/MrBinnacle/skill-harness/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/MrBinnacle/skill-harness/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/MrBinnacle/skill-harness/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/MrBinnacle/skill-harness/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/MrBinnacle/skill-harness/compare/v0.2.2...v0.2.3

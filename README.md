@@ -345,7 +345,7 @@ pre-registered trigger. Each retirement is made against its stated criterion.
 - [Reading guide](https://github.com/MrBinnacle/skill-harness/blob/main/docs/reading-guide.md): the
   case studies, the receipts index and `docs/PRD.md`.
 
-Status: v0.4.0. The [changelog](https://github.com/MrBinnacle/skill-harness/blob/main/CHANGELOG.md)
+Status: v0.5.0. The [changelog](https://github.com/MrBinnacle/skill-harness/blob/main/CHANGELOG.md)
 lists what changed in each release, and
 [release readiness](https://github.com/MrBinnacle/skill-harness/issues/953) tracks the next one.
 Not every older screen record is in the evidence store yet.
