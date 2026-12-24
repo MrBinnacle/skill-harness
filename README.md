@@ -32,8 +32,8 @@ skill-harness skill audit path/to/your/SKILL.md
 The audit checks a skill file without a model call or API key. The first token count needs its
 public tokenizer vocabulary. **Start here, not with a paid run.**
 
-Coming from 0.4.0? Three things need a change from you: `skill init`, audited evidence stores and
-paired run configs. The
+Coming from 0.4.0? Three things need a change from you: `skill init`
+(0.4.0 makes a paid call with no flag), audited evidence stores and paired run configs. The
 [upgrade guide](https://github.com/MrBinnacle/skill-harness/blob/main/docs/upgrading-to-0.5.0.md)
 gives the commands.
 
@@ -249,6 +249,10 @@ skill-harness run evaluate-skill <skill_id>           # aggregate to a verdict
 Only set `ANTHROPIC_API_KEY` or `OPENROUTER_API_KEY` when deliberately preparing an authorized
 model call. Spending is a per-subcommand property.
 
+**On version 0.4.0, `skill init PATH` makes the paid call with no flag**, and `--call-model`,
+`--recover`, `run process-read` and `run paired-attempts` do not exist. The table describes 0.5.0.
+Check yours with `skill-harness --version`.
+
 | Command | Default behaviour | What changes it |
 | --- | --- | --- |
 | `skill init` | no model call, no writes: reports what it would send | `--call-model` consents to the paid extraction call (one request, repeated once if the reply's `clauses` field is malformed); `--execute` then persists the result, and creates `evidence.db` and `runtime.db` in the current directory before the API-key check |
@@ -261,7 +265,7 @@ model call. Spending is a per-subcommand property.
 
 `run ablation` and `run pi-paired` are the `run` subcommands that spend, each only with
 `--execute`. `skill init` calls a model only with `--call-model`, whether or not
-`--execute` persists the result. `run ablation` and
+`--execute` persists the result; version 0.4.0 calls it without that flag. `run ablation` and
 `run evaluate-skill` read those same two database paths; pass `--evidence-db` or `--runtime-db` to
 put them elsewhere. The three flags on `run ablation --execute` must match the scope fields of a
 record in

@@ -65,3 +65,12 @@ def test_every_command_in_the_guide_exists() -> None:
         assert result.exit_code == 0, result.output
         for flag in flags:
             assert flag in result.output
+
+
+def test_public_copy_warns_that_040_makes_the_paid_call_without_a_flag() -> None:
+    """The README ships in the package and is read before 0.5.0 is published."""
+    root = _GUIDE.parents[1]
+    readme = " ".join((root / "README.md").read_text(encoding="utf-8").split())
+    faq = " ".join((root / "docs" / "FAQ.md").read_text(encoding="utf-8").split())
+    assert "On version 0.4.0, `skill init PATH` makes the paid call with no flag" in readme
+    assert "version 0.4.0 makes that paid call with no flag" in faq

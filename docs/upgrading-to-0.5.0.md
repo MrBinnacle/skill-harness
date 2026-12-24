@@ -70,6 +70,14 @@ your own model:
   can be an effect of the skill.
 - A pair counts only when both of its epochs do. An excluded pair is reported and not replaced.
 
+If your config sets `declared_parser_identity`, the value written for 0.4.0 no longer matches and
+the run is refused before it spends. Once you accept the new parser, print its identity and put
+that object in the config:
+
+```bash
+python -c "import json; from skill_harness.subject.pi import parser_identity; print(json.dumps(parser_identity(), indent=2))"
+```
+
 A signed ratification record gains the block by dated amendment, not by editing. The
 [ratification README](ratifications/README.md) lists every field.
 
@@ -88,11 +96,16 @@ Once the run has stopped, `skill-harness run pi-paired CONFIG --recover`, with t
 paths as the run, closes the epochs it left open. It launches nothing. Runs ingested by 0.4.0 are
 not listed.
 
-## What may refuse that did not before
+## What else may refuse
 
+These are the main ones. The [changelog](../CHANGELOG.md) has them all.
+
+- `skill init` refuses an extraction whose reply stopped early.
+- `run ablation` ends the run as failed when another model answers.
 - `run ablation --execute` refuses a subject model with no price in the package's price table.
 - `run ablation --resume` refuses a run that has finished, a run with no frozen budget, and a
   `--max-usd` above the cap that run froze. It runs the plan the run froze.
+- In Python, `preflight_sized_run` now requires the run's `oracle`.
 - `subject.validate_oracle.validate_discrimination_cases` is removed. Call
   `validate_oracle_command` with the expected exit code.
 
@@ -104,5 +117,3 @@ little spend after a crash or a budget stop
 ([#917](https://github.com/MrBinnacle/skill-harness/issues/917),
 [#918](https://github.com/MrBinnacle/skill-harness/issues/918)). Set a limit with your model
 provider as well.
-
-Every change is in the [changelog](../CHANGELOG.md).
