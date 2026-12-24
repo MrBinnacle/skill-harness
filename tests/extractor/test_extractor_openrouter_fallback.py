@@ -48,6 +48,7 @@ def _make_response(
     resp = MagicMock()
     resp.content = content
     resp.stop_reason = stop_reason
+    resp.model = "claude-opus-5"
     return resp
 
 

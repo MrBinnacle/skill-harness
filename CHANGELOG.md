@@ -65,6 +65,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`skill init` refuses clauses that another model extracted (#969).** The record names the
+  requested model, so a response from a different one is now an error instead of a wrong
+  record. A dated snapshot of the requested model is accepted. The call is still billed.
 - **A Pi paired run re-checks the runtime and the skills at every epoch (#770, #890).**
   Both were read once, before the first epoch, so a Pi upgrade or a `SKILL.md` edit during
   a long run was recorded as unchanged. The Pi version and every `SKILL.md` are now

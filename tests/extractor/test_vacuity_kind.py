@@ -336,6 +336,7 @@ def _make_response(content: list[MagicMock]) -> MagicMock:
     resp = MagicMock()
     resp.content = content
     resp.stop_reason = "tool_use"
+    resp.model = "claude-opus-5"
     return resp
 
 

@@ -1725,7 +1725,8 @@ def run_case(mutant: Mutant, commit: str, workroot: Path) -> CaseResult:
             "tests_collected": _collected(out),
             "baseline_passes": code == 0,
         }
-        if not clean_module.startswith(str(tree)):
+        # By path part, not by prefix: tree M-1 must not accept a module from M-10 (#948).
+        if not Path(clean_module).resolve().is_relative_to(tree.resolve()):
             result.verdict = "INVALID_ISOLATION"
             result.notes.append(
                 f"module resolved to {recorded_path(clean_module, tree)!r}, outside the"

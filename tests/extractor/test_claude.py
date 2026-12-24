@@ -51,6 +51,7 @@ def _make_response(
     resp = MagicMock()
     resp.content = content
     resp.stop_reason = stop_reason
+    resp.model = "claude-opus-5"
     return resp
 
 
@@ -167,6 +168,38 @@ def test_handles_semantic_vacuous_clause(mock_anthropic_cls: MagicMock) -> None:
 # ---------------------------------------------------------------------------
 # call_extract_clauses — no tool_use block
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("served", "accepted"),
+    [
+        ("claude-opus-5-20260801", True),
+        ("anthropic/claude-opus-5", True),
+        ("claude-opus-5-5", False),
+        ("claude-haiku-4-5-20251001", False),
+        ("", False),
+        (None, False),
+    ],
+)
+@patch("skill_harness.extractor.claude.anthropic.Anthropic")
+def test_another_models_clauses_are_refused(
+    mock_anthropic_cls: MagicMock, served: str | None, accepted: bool
+) -> None:
+    """#969: the instrument record names the requested model, so that one must answer."""
+    create = mock_anthropic_cls.return_value.messages.create
+    create.return_value = _make_response(
+        [_make_tool_use_block({"clauses": [_valid_raw_clause(0)]})]
+    )
+    create.return_value.model = served
+
+    if accepted:
+        clauses, instrument = call_extract_clauses("Some body.")
+        assert len(clauses) == 1
+        assert instrument.model_id == "claude-opus-5"
+    else:
+        with pytest.raises(ExtractorClaudeError, match=f"response names {served!r}"):
+            call_extract_clauses("Some body.")
+    assert create.call_count == 1
 
 
 @patch("skill_harness.extractor.claude.anthropic.Anthropic")

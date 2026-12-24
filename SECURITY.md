@@ -46,7 +46,7 @@ The primary threats:
 1. **Evidence tampering** — addressed by append-only triggers + SHA-256 migration ledger (see *Filesystem substitution boundary* below for the scope of this defense).
 2. **Calibration drift hidden as admissible** — addressed by `expires_at` on calibration events + write-time snapshot. The `current_calibration` runtime pointer can be rewritten by a filesystem-adjacent attacker, but this affects only FUTURE verdicts; past verdicts have already snapshotted their `admissibility_state` at write time and the append-only triggers on `oracle_verdicts` prevent rewriting them.
 3. **API key exfiltration** — keys are read from the environment, and the harness does not write them to a log or a database. One lane needs more than that. `run pi-paired` gives the Pi process the keys named in `secret_env_names`, because Pi calls the provider itself, so an agent that can read its environment can repeat one. Before an epoch is stored, the harness refuses it if any of those values appears in the output, and stops the run ([#891](https://github.com/MrBinnacle/skill-harness/issues/891)). Limits: it finds the exact value only, not an encoded or split one, and it covers the evidence database only. The session and capture files under `artifact_root` keep whatever the agent printed. Treat that directory as secret, and use a key you can revoke. Releases up to 0.4.0 have no such check.
-4. **Cost overrun via prompt injection in judged outputs** — bounded by per-run hard cap (`--max-usd`) and per-day rolling cap.
+4. **Cost overrun via prompt injection in judged outputs** — for `run ablation`, bounded by a per-run cap (`--max-usd`), checked before each call against its projected cost, and a rolling daily cap (`--daily-cap`), checked once when the run starts. After a crash or a budget stop the ledger can miss a little spend ([#917](https://github.com/MrBinnacle/skill-harness/issues/917), [#918](https://github.com/MrBinnacle/skill-harness/issues/918)). `run pi-paired --execute` has no cap and no ledger: Pi makes the calls, so set a limit with the provider ([#950](https://github.com/MrBinnacle/skill-harness/issues/950)). The model call in `skill init --call-model` has no cap either.
 
 ### Subject-layer oracle trust boundary (`command_succeeds` / `file_contains`)
 
@@ -70,6 +70,10 @@ skill-harness measures skills, including skills its operator did not write. `run
 the measured skill files into the Pi coding agent, and that agent holds tools. Pi's default tools
 are `read`, `bash`, `edit` and `write`; the run config's `tool_allowlist` replaces that set, so it
 can remove tools or add others. A hostile skill can steer whatever tools the agent holds. This is how agent evaluation works, and the harness cannot remove it.
+Pi's own settings can widen that set and the harness does not record it: a `defaultTools` setting
+applies when `tool_allowlist` is empty, and MCP servers configured for Pi stay connected
+([#820](https://github.com/MrBinnacle/skill-harness/issues/820)). Check both before you measure a
+skill you did not write.
 `run ablation` sends text-only model requests with no tools, and `run evaluate-skill` makes no
 model call, so neither gives skill content a tool.
 

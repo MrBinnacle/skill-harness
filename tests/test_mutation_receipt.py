@@ -361,6 +361,24 @@ def test_a_run_outside_its_worktree_still_fails_and_records_no_host_path(
     assert len(leaked) == 0, "the receipt records a host root"
 
 
+def test_a_sibling_worktree_whose_name_extends_this_one_is_an_escape(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#948: ``M-1`` is a string prefix of ``M-10`` and not its parent."""
+    mutant = _escape_mutant()
+    tree = tmp_path / mutant.mutant_id
+    sibling = tmp_path / f"{mutant.mutant_id}0"
+    (tree / "pkg").mkdir(parents=True)
+    (tree / mutant.target).write_text("VALUE = 1\n", encoding="utf-8")
+    monkeypatch.setattr(
+        MODULE.subprocess, "run", lambda argv, **_: subprocess.CompletedProcess(argv, 0, b"", b"")
+    )
+    monkeypatch.setattr(MODULE, "_git", lambda *a, **k: "0" * 40)
+    monkeypatch.setattr(MODULE, "_module_file", lambda root, module: str(sibling / mutant.target))
+    monkeypatch.setattr(MODULE, "_run_pytest", lambda root, sel: (0, "1 passed"))
+    assert MODULE.run_case(mutant, "0" * 40, tmp_path).verdict == "INVALID_ISOLATION"
+
+
 def test_run_case_records_module_file_without_the_temporary_root(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
