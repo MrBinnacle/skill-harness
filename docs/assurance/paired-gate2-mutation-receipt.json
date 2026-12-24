@@ -5,9 +5,9 @@
         "baseline_passes": true,
         "exit_code": 0,
         "module_file": "<temporary worktree root>/M-R1/src/skill_harness/cli/paired_gate2.py",
-        "source_digest": "71bc7dd63340ae2fec952f85b440bb8f7c6c8363cc5b8fba8f93a92c396ffc44",
+        "source_digest": "a87e8e52ee7992b36cec8eb7925d71062a600e93c7dd2b6e51ef0dcb2bdb9b87",
         "tests_collected": 1,
-        "worktree_head": "fc30770530ec0f819e603036fd29ca6ac23f1f17"
+        "worktree_head": "fa7d8414774cb036236d45e5b89e2b16f8ed5f05"
       },
       "description": "remove the RATIFIED status check: a DRAFT record is accepted and the command proceeds to read the design",
       "killing_assertions": [
@@ -18,9 +18,9 @@
         "digests_differ": true,
         "exit_code": 1,
         "module_file": "<temporary worktree root>/M-R1/src/skill_harness/cli/paired_gate2.py",
-        "source_digest": "0b819c4d7e07d165bdde45ab9c3ef23bf9b03585e867f5dbd1a4e3ee7051796c",
+        "source_digest": "fa5de4685f46b6cb29c5b7b4b4053b75ab077eaed5b3a86d31fd4aedda347c3f",
         "tests_collected": 1,
-        "worktree_head": "fc30770530ec0f819e603036fd29ca6ac23f1f17"
+        "worktree_head": "fa7d8414774cb036236d45e5b89e2b16f8ed5f05"
       },
       "mutant_id": "M-R1",
       "notes": [],
@@ -35,9 +35,9 @@
         "baseline_passes": true,
         "exit_code": 0,
         "module_file": "<temporary worktree root>/M-R2/src/skill_harness/cli/paired_gate2.py",
-        "source_digest": "71bc7dd63340ae2fec952f85b440bb8f7c6c8363cc5b8fba8f93a92c396ffc44",
+        "source_digest": "a87e8e52ee7992b36cec8eb7925d71062a600e93c7dd2b6e51ef0dcb2bdb9b87",
         "tests_collected": 1,
-        "worktree_head": "fc30770530ec0f819e603036fd29ca6ac23f1f17"
+        "worktree_head": "fa7d8414774cb036236d45e5b89e2b16f8ed5f05"
       },
       "description": "remove the pair-count check: k=8 pairs are read against an n=32 design without refusal",
       "killing_assertions": [
@@ -48,9 +48,9 @@
         "digests_differ": true,
         "exit_code": 1,
         "module_file": "<temporary worktree root>/M-R2/src/skill_harness/cli/paired_gate2.py",
-        "source_digest": "12036da3b4559688f9a6ed77d61884baba7c535dfaf4f3104b5b49d994cac5cb",
+        "source_digest": "202dac8d14408e26c7484df5e552e2378de943b26b6563735d22fa24371dcab2",
         "tests_collected": 1,
-        "worktree_head": "fc30770530ec0f819e603036fd29ca6ac23f1f17"
+        "worktree_head": "fa7d8414774cb036236d45e5b89e2b16f8ed5f05"
       },
       "mutant_id": "M-R2",
       "notes": [],
@@ -61,18 +61,18 @@
       "verdict": "KILLED"
     }
   ],
-  "commit_under_test": "fc30770530ec0f819e603036fd29ca6ac23f1f17",
+  "commit_under_test": "fa7d8414774cb036236d45e5b89e2b16f8ed5f05",
   "commit_under_test_is_informational": "A rebase rewrites this and later commits move HEAD past it. The authoritative pin is target_digests; currency is checked against those.",
   "production_tree_digest_after": {
-    "src/skill_harness/cli/paired_gate2.py": "71bc7dd63340ae2fec952f85b440bb8f7c6c8363cc5b8fba8f93a92c396ffc44"
+    "src/skill_harness/cli/paired_gate2.py": "a87e8e52ee7992b36cec8eb7925d71062a600e93c7dd2b6e51ef0dcb2bdb9b87"
   },
   "production_tree_digest_before": {
-    "src/skill_harness/cli/paired_gate2.py": "71bc7dd63340ae2fec952f85b440bb8f7c6c8363cc5b8fba8f93a92c396ffc44"
+    "src/skill_harness/cli/paired_gate2.py": "a87e8e52ee7992b36cec8eb7925d71062a600e93c7dd2b6e51ef0dcb2bdb9b87"
   },
   "production_tree_unchanged": true,
-  "python": "3.13.17",
+  "python": "3.13.18",
   "target_digests": {
-    "src/skill_harness/cli/paired_gate2.py": "71bc7dd63340ae2fec952f85b440bb8f7c6c8363cc5b8fba8f93a92c396ffc44"
+    "src/skill_harness/cli/paired_gate2.py": "a87e8e52ee7992b36cec8eb7925d71062a600e93c7dd2b6e51ef0dcb2bdb9b87"
   },
   "target_files": [
     "src/skill_harness/cli/paired_gate2.py"

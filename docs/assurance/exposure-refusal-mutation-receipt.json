@@ -5,9 +5,9 @@
         "baseline_passes": true,
         "exit_code": 0,
         "module_file": "<temporary worktree root>/M-X1/src/skill_harness/subject/ingest.py",
-        "source_digest": "7bb377fd42dd98c99bbc32e3ef09f745dd482c7f3ccdc288a7048b0b59433dc2",
+        "source_digest": "dfcc4e0774160680c66ca119df8a02635ad22631c912abc475dd6a5e6438d013",
         "tests_collected": 2,
-        "worktree_head": "0d06b05189a0551dfce08785fe9f135b0506e108"
+        "worktree_head": "fa7d8414774cb036236d45e5b89e2b16f8ed5f05"
       },
       "description": "remove refusal predicate (a): a Full-arm epoch with exposure not detected writes",
       "killing_assertions": [
@@ -19,9 +19,9 @@
         "digests_differ": true,
         "exit_code": 1,
         "module_file": "<temporary worktree root>/M-X1/src/skill_harness/subject/ingest.py",
-        "source_digest": "608cae5054e1510b0a44213076fecdb1c73bb6cd8e62f47c165921503b48276f",
+        "source_digest": "cbd9d2b5f285eb33251d1ecfb557264024fec989691fdcaa79374fd4ccb416e6",
         "tests_collected": 2,
-        "worktree_head": "0d06b05189a0551dfce08785fe9f135b0506e108"
+        "worktree_head": "fa7d8414774cb036236d45e5b89e2b16f8ed5f05"
       },
       "mutant_id": "M-X1",
       "notes": [],
@@ -37,9 +37,9 @@
         "baseline_passes": true,
         "exit_code": 0,
         "module_file": "<temporary worktree root>/M-X2/src/skill_harness/subject/ingest.py",
-        "source_digest": "7bb377fd42dd98c99bbc32e3ef09f745dd482c7f3ccdc288a7048b0b59433dc2",
+        "source_digest": "dfcc4e0774160680c66ca119df8a02635ad22631c912abc475dd6a5e6438d013",
         "tests_collected": 2,
-        "worktree_head": "0d06b05189a0551dfce08785fe9f135b0506e108"
+        "worktree_head": "fa7d8414774cb036236d45e5b89e2b16f8ed5f05"
       },
       "description": "narrow refusal predicate (b) back to invocation only: a Null-arm epoch with exposure detected writes",
       "killing_assertions": [
@@ -51,9 +51,9 @@
         "digests_differ": true,
         "exit_code": 1,
         "module_file": "<temporary worktree root>/M-X2/src/skill_harness/subject/ingest.py",
-        "source_digest": "f82757773dfd2d82285db99bbcb26a2a6ab0c99dc6e8ef3c040c914b34f03338",
+        "source_digest": "5e36186bb598e1ac791c2d446cde2950b57f6d4175e3e4e0d7bf5dbd7a843ced",
         "tests_collected": 2,
-        "worktree_head": "0d06b05189a0551dfce08785fe9f135b0506e108"
+        "worktree_head": "fa7d8414774cb036236d45e5b89e2b16f8ed5f05"
       },
       "mutant_id": "M-X2",
       "notes": [],
@@ -65,18 +65,18 @@
       "verdict": "KILLED"
     }
   ],
-  "commit_under_test": "0d06b05189a0551dfce08785fe9f135b0506e108",
+  "commit_under_test": "fa7d8414774cb036236d45e5b89e2b16f8ed5f05",
   "commit_under_test_is_informational": "A rebase rewrites this and later commits move HEAD past it. The authoritative pin is target_digests; currency is checked against those.",
   "production_tree_digest_after": {
-    "src/skill_harness/subject/ingest.py": "7bb377fd42dd98c99bbc32e3ef09f745dd482c7f3ccdc288a7048b0b59433dc2"
+    "src/skill_harness/subject/ingest.py": "dfcc4e0774160680c66ca119df8a02635ad22631c912abc475dd6a5e6438d013"
   },
   "production_tree_digest_before": {
-    "src/skill_harness/subject/ingest.py": "7bb377fd42dd98c99bbc32e3ef09f745dd482c7f3ccdc288a7048b0b59433dc2"
+    "src/skill_harness/subject/ingest.py": "dfcc4e0774160680c66ca119df8a02635ad22631c912abc475dd6a5e6438d013"
   },
   "production_tree_unchanged": true,
   "python": "3.13.18",
   "target_digests": {
-    "src/skill_harness/subject/ingest.py": "7bb377fd42dd98c99bbc32e3ef09f745dd482c7f3ccdc288a7048b0b59433dc2"
+    "src/skill_harness/subject/ingest.py": "dfcc4e0774160680c66ca119df8a02635ad22631c912abc475dd6a5e6438d013"
   },
   "target_files": [
     "src/skill_harness/subject/ingest.py"
