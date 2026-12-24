@@ -68,8 +68,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A Pi paired run re-checks the runtime and the skills at every epoch (#770, #890).**
   Both were read once, before the first epoch, so a Pi upgrade or a `SKILL.md` edit during
   a long run was recorded as unchanged. The Pi version and every `SKILL.md` are now
-  compared with the recorded pin before each launch, and the skills again after it. A
-  difference stops the run and writes no evidence. Only `SKILL.md` is hashed, not the
+  compared with the recorded pin before and after each launch. A difference stops the run
+  and writes no evidence. Only `SKILL.md` is hashed, not the
   files beside it.
 - **Breaking: a paired run registers which epochs count before it launches (#966).** A
   sized run's record needs an `eligibility` block and a `run pi-paired` config needs an

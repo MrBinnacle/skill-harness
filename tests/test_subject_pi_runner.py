@@ -398,7 +398,7 @@ def test_valid_pair_runs_and_reaches_ingest(
 
     assert len(fake.epoch_launches) == 2, "one Full and one Null epoch"
     assert len(fake.oracle_calls) == 2
-    assert len(fake.version_probes) == 3, "once before spend, then before each launch (#770)"
+    assert len(fake.version_probes) == 5, "before spend, then before and after each launch (#770)"
 
     rows = conn.execute("SELECT run_id, run_kind, config_json FROM runs").fetchall()
     assert len(rows) == 1
@@ -955,8 +955,8 @@ def _after_launch(fake: FakePi, number: int, action: Callable[[Path], None]) -> 
 
 
 @pytest.mark.parametrize("declared", [RUNTIME_VERSION, None])
-@pytest.mark.parametrize("launched", [1, 2])
-def test_a_runtime_that_changes_mid_run_stops_before_the_next_epoch(
+@pytest.mark.parametrize("launched", [1, 2, 4])
+def test_a_runtime_that_changes_during_a_run_never_becomes_evidence(
     tmp_path: Path,
     skills: tuple[Path, Path],
     conn: sqlite3.Connection,
@@ -973,9 +973,14 @@ def test_a_runtime_that_changes_mid_run_stops_before_the_next_epoch(
         "skill_harness.subject.pi.launcher.subprocess.run", _after_launch(fake, launched, upgrade)
     )
     spec = _spec(tmp_path, skills, n_pairs=2, expected_runtime_version=declared)
+    original = fake.host_version
     with pytest.raises(RuntimeVersionMismatchError, match=r"9\.9\.9"):
         run_paired_evaluation(spec, conn)
     assert len(fake.epoch_launches) == launched
+    if launched == 4:
+        fake.host_version = original
+        with pytest.raises(RecoveryError, match="cannot become evidence"):
+            recover_paired_evaluation(spec, conn)
     assert _evidence_rows(conn) == 0
 
 
@@ -1088,3 +1093,67 @@ def test_an_unchanged_run_that_keeps_its_secret_is_written(
     run_paired_evaluation(spec, conn)
     assert len(fake.epoch_launches) == 4
     assert conn.execute("SELECT COUNT(*) FROM samples").fetchone()[0] == 4
+
+
+def test_a_secret_already_in_the_pin_is_refused_before_spend(
+    tmp_path: Path,
+    skills: tuple[Path, Path],
+    conn: sqlite3.Connection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A value such as HOME is part of the pinned paths, so every epoch would be refused."""
+    fake = _fake_for(tmp_path, skills)
+    _install(monkeypatch, fake)
+    spec = replace(_spec(tmp_path, skills), secret_env={"HOME": str(tmp_path)})
+    with pytest.raises(SecretInEvidenceError, match="HOME") as refused:
+        run_paired_evaluation(spec, conn)
+    assert str(tmp_path) not in str(refused.value)
+    assert not fake.spent
+
+
+def _execute(tmp_path: Path, config_json: str, monkeypatch: pytest.MonkeyPatch, run: Any) -> Any:
+    monkeypatch.setattr("skill_harness.subject.pi.launcher.subprocess.run", run)
+    config = tmp_path / "config.json"
+    config.write_text(config_json, encoding="utf-8")
+    stores = ["--evidence-db", str(tmp_path / "e.db"), "--runtime-db", str(tmp_path / "r.db")]
+    return CliRunner().invoke(cli, ["run", "pi-paired", str(config), "--execute", *stores])
+
+
+def test_the_command_tells_the_operator_which_key_leaked(
+    tmp_path: Path, skills: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The CLI hides parse-refusal text, which can quote the capture. This text cannot."""
+    monkeypatch.setenv("FAKE_KEY", _SECRET)
+    config = json.loads(_config_json(_spec(tmp_path, skills)))
+    config.pop("secret_env")
+    config["secret_env_names"] = ["FAKE_KEY"]
+    fake = _fake_for(tmp_path, skills)
+
+    run = _after_launch(fake, 1, _say(_SECRET))
+    result = _execute(tmp_path, json.dumps(config), monkeypatch, run)
+
+    assert result.exit_code == 4, result.output
+    assert "FAKE_KEY" in result.output
+    assert "rotate the key" in result.output
+    assert _SECRET not in result.output
+
+
+@pytest.mark.parametrize("error", [subprocess.TimeoutExpired("pi", 30), PermissionError("denied")])
+def test_a_version_probe_that_fails_mid_run_is_a_refusal_not_a_traceback(
+    tmp_path: Path,
+    skills: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    error: Exception,
+) -> None:
+    fake = _fake_for(tmp_path, skills)
+
+    def run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if "--version" in argv and fake.epoch_launches:
+            raise error
+        return fake(argv, **kwargs)
+
+    result = _execute(tmp_path, _config_json(_spec(tmp_path, skills)), monkeypatch, run)
+
+    assert result.exit_code == 4, result.exception
+    assert "--version did not run" in result.output
+    assert len(fake.epoch_launches) == 1
