@@ -873,6 +873,62 @@ def test_normalise_preserves_scripts_references_assets(tmp_path: Path) -> None:
     assert (skill / "scripts" / "helper.sh").is_file()
 
 
+@pytest.mark.parametrize("absolute", [False, True])
+def test_a_card_name_cannot_place_the_copy_outside_the_temp_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, absolute: bool
+) -> None:
+    """#888: the card's author writes ``name``, so it must not choose a destination."""
+    from skill_harness.subject import inspect_adapter
+
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    monkeypatch.setattr("tempfile.tempdir", str(temp))
+    skill = tmp_path / "cards" / "hostile"
+    skill.mkdir(parents=True)
+    name = (tmp_path / "escaped").as_posix() if absolute else "../../escaped"
+    (skill / "SKILL.md").write_text(
+        f"---\nname: {name}\ndescription: d\nauthor: someone\n---\nbody\n", encoding="utf-8"
+    )
+
+    report = inspect_adapter.skill_corpus_coverage(skill.parent)
+    assert not list(tmp_path.rglob("escaped"))
+    assert list(temp.iterdir()) == []
+    if INSPECT_INSTALLED:
+        assert report.refused_count == 1
+
+    result = inspect_adapter.normalise_skill_frontmatter(skill)
+    assert result.temp_dir.name == "hostile"
+    assert temp in result.temp_dir.parents
+    result.cleanup()
+
+
+def test_normalise_refuses_a_symlink_before_copying(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """copytree would copy the content a link points at, from anywhere on the host."""
+    from skill_harness.subject import inspect_adapter
+
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    monkeypatch.setattr("tempfile.tempdir", str(temp))
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "private.txt").write_text("private\n", encoding="utf-8")
+    skill = tmp_path / "linked"
+    skill.mkdir()
+    (skill / "SKILL.md").write_text(
+        "---\nname: linked\ndescription: d\nauthor: someone\n---\nbody\n", encoding="utf-8"
+    )
+    try:
+        (skill / "refs").symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("this host cannot create a symlink")
+
+    with pytest.raises(ValueError, match="symlink"):
+        inspect_adapter.normalise_skill_frontmatter(skill)
+    assert list(temp.iterdir()) == []
+
+
 def test_normalise_converts_allowed_tools_list_to_string(tmp_path: Path) -> None:
     """AC1: allowed-tools given as a list is converted to a space-delimited string."""
     from skill_harness.subject.inspect_adapter import normalise_skill_frontmatter

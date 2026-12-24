@@ -24,8 +24,8 @@ from __future__ import annotations
 import json
 import sqlite3
 import subprocess
-from collections.abc import Iterator
-from dataclasses import asdict
+from collections.abc import Callable, Iterator
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
 
@@ -44,8 +44,13 @@ from skill_harness.subject.pi.launcher import ContainerSpec, ParserIdentityMisma
 from skill_harness.subject.pi.parser import MidEpochIdentityChangeError, parser_identity
 from skill_harness.subject.pi.roster import PiRosterError
 from skill_harness.subject.pi.runner import (
+    EpochExecutionError,
     PairedRunSpec,
+    RecoveryError,
     RuntimeVersionMismatchError,
+    SecretInEvidenceError,
+    SkillChangedDuringRunError,
+    recover_paired_evaluation,
     run_paired_evaluation,
     validate_pre_spend,
 )
@@ -393,7 +398,7 @@ def test_valid_pair_runs_and_reaches_ingest(
 
     assert len(fake.epoch_launches) == 2, "one Full and one Null epoch"
     assert len(fake.oracle_calls) == 2
-    assert len(fake.version_probes) == 1, "the runtime is measured once, before spend"
+    assert len(fake.version_probes) == 3, "once before spend, then before each launch (#770)"
 
     rows = conn.execute("SELECT run_id, run_kind, config_json FROM runs").fetchall()
     assert len(rows) == 1
@@ -919,3 +924,167 @@ def test_cli_refusal_prints_a_remedy_command_that_runs_as_pasted(
 
     assert written.exit_code == 0, written.output
     assert "Pair written." in written.output
+
+
+# ---------------------------------------------------------------------------
+# The apparatus must not change during a run (#770, #890), and a provider
+# secret must not reach the append-only store (#891)
+# ---------------------------------------------------------------------------
+
+_SECRET = "synthetic-marker-not-a-key-0001"
+
+
+def _evidence_rows(conn: sqlite3.Connection) -> int:
+    return sum(
+        int(conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
+        for table in ("runs", "samples", "oracle_verdicts")
+    )
+
+
+def _after_launch(fake: FakePi, number: int, action: Callable[[Path], None]) -> Any:
+    """``fake``, running ``action(capture_dir)`` once its ``number``-th epoch has ended."""
+
+    def run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        before = len(fake.epoch_launches)
+        done = fake(argv, **kwargs)
+        if len(fake.epoch_launches) == number > before:
+            action(Path(kwargs["env"]["PI_CAPTURE_DIR"]))
+        return done
+
+    return run
+
+
+@pytest.mark.parametrize("declared", [RUNTIME_VERSION, None])
+@pytest.mark.parametrize("launched", [1, 2])
+def test_a_runtime_that_changes_mid_run_stops_before_the_next_epoch(
+    tmp_path: Path,
+    skills: tuple[Path, Path],
+    conn: sqlite3.Connection,
+    monkeypatch: pytest.MonkeyPatch,
+    declared: str | None,
+    launched: int,
+) -> None:
+    fake = _fake_for(tmp_path, skills)
+
+    def upgrade(_: Path) -> None:
+        fake.host_version = "9.9.9"
+
+    monkeypatch.setattr(
+        "skill_harness.subject.pi.launcher.subprocess.run", _after_launch(fake, launched, upgrade)
+    )
+    spec = _spec(tmp_path, skills, n_pairs=2, expected_runtime_version=declared)
+    with pytest.raises(RuntimeVersionMismatchError, match=r"9\.9\.9"):
+        run_paired_evaluation(spec, conn)
+    assert len(fake.epoch_launches) == launched
+    assert _evidence_rows(conn) == 0
+
+
+@pytest.mark.parametrize("member", [0, 1], ids=["treatment", "baseline"])
+@pytest.mark.parametrize("launched", [1, 2], ids=["mid-run", "last-epoch"])
+def test_a_skill_edited_during_the_run_is_refused(
+    tmp_path: Path,
+    skills: tuple[Path, Path],
+    conn: sqlite3.Connection,
+    monkeypatch: pytest.MonkeyPatch,
+    member: int,
+    launched: int,
+) -> None:
+    """The edit keeps the name, location and description, so only the hash can show it."""
+    fake = _fake_for(tmp_path, skills)
+    card = skills[member] / "SKILL.md"
+    original = card.read_text(encoding="utf-8")
+
+    def edit(_: Path) -> None:
+        card.write_text(original + "\nan edited line\n", encoding="utf-8")
+
+    monkeypatch.setattr(
+        "skill_harness.subject.pi.launcher.subprocess.run", _after_launch(fake, launched, edit)
+    )
+    spec = _spec(tmp_path, skills)
+    with pytest.raises(SkillChangedDuringRunError, match=skills[member].name):
+        run_paired_evaluation(spec, conn)
+    assert len(fake.epoch_launches) == launched
+    assert _evidence_rows(conn) == 0
+
+    # Putting the file back does not make the epoch evidence: the refusal is stored.
+    card.write_text(original, encoding="utf-8")
+    if launched == 2:
+        with pytest.raises(RecoveryError, match="guard refused"):
+            recover_paired_evaluation(spec, conn)
+    assert _evidence_rows(conn) == 0
+
+
+def _say(text: str) -> Callable[[Path], None]:
+    """Make the epoch's final assistant message quote ``text``."""
+
+    def rewrite(capture_dir: Path) -> None:
+        start = json.loads((capture_dir / "session_start.json").read_text(encoding="utf-8"))
+        session = Path(start["sessionFile"])
+        lines = session.read_text(encoding="utf-8").splitlines()
+        last = json.loads(lines[-1])
+        last["message"]["content"] = [{"type": "text", "text": f"done {text} done"}]
+        session.write_text("\n".join([*lines[:-1], json.dumps(last)]) + "\n", encoding="utf-8")
+
+    return rewrite
+
+
+@pytest.mark.parametrize("launched", [1, 2], ids=["full", "null"])
+def test_a_secret_in_the_output_never_reaches_the_store(
+    tmp_path: Path,
+    skills: tuple[Path, Path],
+    conn: sqlite3.Connection,
+    monkeypatch: pytest.MonkeyPatch,
+    launched: int,
+) -> None:
+    fake = _fake_for(tmp_path, skills)
+    monkeypatch.setattr(
+        "skill_harness.subject.pi.launcher.subprocess.run",
+        _after_launch(fake, launched, _say(_SECRET)),
+    )
+    spec = replace(_spec(tmp_path, skills, n_pairs=2), secret_env={"FAKE_KEY": _SECRET})
+    with pytest.raises(SecretInEvidenceError, match="FAKE_KEY") as refused:
+        run_paired_evaluation(spec, conn)
+    assert _SECRET not in str(refused.value)
+    assert len(fake.epoch_launches) == launched
+    assert _evidence_rows(conn) == 0
+    assert _SECRET not in "\n".join(conn.iterdump())
+
+
+def test_a_secret_in_a_failed_epochs_facts_is_replaced_by_its_name(
+    tmp_path: Path,
+    skills: tuple[Path, Path],
+    conn: sqlite3.Connection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An epoch that did not parse still stores what its session shows."""
+    fake = _fake_for(tmp_path, skills, returncode=1)
+    _install(monkeypatch, fake)
+    monkeypatch.setattr(
+        "skill_harness.subject.pi.runner.salvage_epoch",
+        lambda *_: {"stop_reason": _SECRET, "served_models": (f"m-{_SECRET}", None)},
+    )
+    spec = replace(_spec(tmp_path, skills), secret_env={"FAKE_KEY": _SECRET})
+    with pytest.raises(EpochExecutionError):
+        run_paired_evaluation(spec, conn)
+    dump = "\n".join(conn.iterdump())
+    assert _SECRET not in dump
+    assert "[FAKE_KEY]" in dump
+
+
+def test_an_unchanged_run_that_keeps_its_secret_is_written(
+    tmp_path: Path,
+    skills: tuple[Path, Path],
+    conn: sqlite3.Connection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = _fake_for(tmp_path, skills)
+    monkeypatch.setattr(
+        "skill_harness.subject.pi.launcher.subprocess.run",
+        _after_launch(fake, 1, _say("FAKE_KEY")),
+    )
+    spec = replace(
+        _spec(tmp_path, skills, n_pairs=2), secret_env={"FAKE_KEY": _SECRET, "EMPTY": ""}
+    )
+    run_paired_evaluation(spec, conn)
+    assert len(fake.epoch_launches) == 4
+    assert conn.execute("SELECT COUNT(*) FROM samples").fetchone()[0] == 4
