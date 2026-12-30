@@ -1,9 +1,9 @@
 # AGENTS.md
 
-Shared operating contract for agents working in this repository. Read this file in both
-Pi and Claude Code; machine-local instructions may add workflow details, not replace the
-public specification. The configuration inventory and settled baseline are in
-[`docs/agents/configuration.md`](docs/agents/configuration.md).
+Shared operating contract for Claude Code, Pi and Codex when working on this repository.
+Start from the repository root and confirm this contract loaded in a fresh session after
+changing instructions. See [agent configuration](docs/agents/configuration.md) for the
+loading rules and verification steps.
 
 ## Purpose and authority
 
@@ -12,17 +12,27 @@ record is exact token cost, evidence grade and, when a preregistered causal test
 completed, a verdict scoped to that test. The reader makes the deployment decision; `KEEP`
 is not an instruction to deploy. See [ADR 0002](docs/adr/0002-reader-facing-record-cost-grade-scoped-verdict.md).
 
-Before changing behavior, read `GLOSSARY.md`, `docs/PRD.md`, `docs/INVARIANTS.md`, the relevant
-accepted records in `docs/adr/`, and `CONTRIBUTING.md`. The specification and accepted decisions
-govern measurement semantics. Executable configuration governs tool settings and gate scope;
-this file does not introduce another copy of statistical thresholds or dependency pins.
-Surface a conflict rather than silently changing either side.
+For behavior changes, consult `GLOSSARY.md`, the relevant sections of `docs/PRD.md` and
+`docs/INVARIANTS.md`, applicable accepted ADRs, and `CONTRIBUTING.md`. Pull detailed
+references into context as the task requires them. Specifications and accepted decisions
+govern measurement semantics. Executable configuration owns settings and gate scope.
+Surface conflicts before acting on them.
+
+Own routine, reversible decisions within the requested outcome. Verify and close the work
+within the authority granted. Plan and delegate when uncertainty or coordination warrants
+it. Reserve decisions that change scope, authorize spend, or cross the boundaries below.
+Give independent reviewers a specific claim, the exact revision, and falsifiable checks.
 
 [ADR 0001](docs/adr/0001-architecture-admitted-on-demonstrated-decision-requirement.md)
 admits architecture only when a downstream decision demonstrably requires it. Do not add
 registries, state, hooks, services or agent configuration merely for completeness.
 
 ## Safety and measurement boundaries
+
+- Keep development instructions, skills, and extensions out of benchmark subjects. The
+  [Pi subject launcher](src/skill_harness/subject/pi/launcher.py) controls subject context.
+  Preserve the frozen subject configuration on resume. Distinguish skill discovery,
+  exposure, invocation, and outcome using the evidence required by the experiment.
 
 - Preserve existing edits, local-only files and untracked artifacts. Inspect Git status before
   work. This public repository does not carry private session state, credentials or local
